@@ -53,8 +53,6 @@ grant select, insert, update, delete on table private.audit_signing_key
 
 alter table private.audit_signing_key owner to mediaiq_security_owner;
 
-grant execute on function extensions.hmac(bytea, bytea, text) to mediaiq_security_owner;
-grant execute on function extensions.hmac(text, text, text) to mediaiq_security_owner;
 
 do $migration$
 begin
@@ -750,4 +748,4 @@ select pg_catalog.set_config('role', 'none', false);
 
 revoke create on schema private from mediaiq_security_owner;
 revoke create on schema public from mediaiq_security_owner;
-revoke mediaiq_security_owner from current_user;
+revoke set option for mediaiq_security_owner from current_user;

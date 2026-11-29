@@ -2,7 +2,9 @@
 -- Hosting does not expose a trustworthy client peer to Next.js Proxy.
 -- Client-supplied forwarded headers are not a rate-limit or audit identity.
 -- The shared client identity is "local" until a hosting-specific source exists.
--- Passwords for the login roles are generated here and are not written in this file.
+-- Login passwords are not created in this migration. Provision
+-- mediaiq_security_writer and mediaiq_security_operator separately, outside SQL.
+-- The operator credential is for a person and is not an application setting.
 
 create role mediaiq_security_owner
   nologin
@@ -40,38 +42,9 @@ alter role mediaiq_security_owner set search_path = '';
 
 grant mediaiq_security_maintainer to mediaiq_security_operator;
 
-create table private.security_secrets (
-  name text primary key,
-  value text not null
-);
-
-alter table private.security_secrets enable row level security;
-alter table private.security_secrets force row level security;
-revoke all on table private.security_secrets from public, anon, authenticated, service_role;
-
-do $$
-declare
-  writer_password text := encode(extensions.gen_random_bytes(24), 'hex');
-  operator_password text := encode(extensions.gen_random_bytes(24), 'hex');
-begin
-  execute format(
-    'alter role mediaiq_security_writer password %L',
-    writer_password
-  );
-  execute format(
-    'alter role mediaiq_security_operator password %L',
-    operator_password
-  );
-  insert into private.security_secrets (name, value)
-  values
-    ('writer_password', writer_password),
-    ('operator_password', operator_password);
-end $$;
-
-grant mediaiq_security_owner to current_user;
-grant usage, create on schema private, public, extensions to mediaiq_security_owner;
-
-alter table private.security_secrets owner to mediaiq_security_owner;
+grant mediaiq_security_owner to current_user with set true, inherit false;
+grant usage, create on schema private, public to mediaiq_security_owner;
+grant usage on schema extensions to mediaiq_security_owner;
 
 insert into private.audit_event_types (event_type, module)
 values
@@ -887,6 +860,10 @@ alter function private.record_trusted_auth_event(text, uuid, jsonb, text, text, 
 alter function private.record_auth_telemetry(text, jsonb, text) owner to mediaiq_security_owner;
 alter function private.consume_auth_throttle(text, text, text[]) owner to mediaiq_security_owner;
 alter function private.maintain_security_retention() owner to mediaiq_security_owner;
+alter table public.audit_events owner to mediaiq_security_owner;
+alter table private.audit_event_types owner to mediaiq_security_owner;
+
+set role mediaiq_security_owner;
 
 revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, service_role;
 revoke all on function private.assert_auth_metadata(text, jsonb) from public, anon, authenticated, service_role;
@@ -899,9 +876,6 @@ revoke all on function private.consume_auth_throttle(text, text, text[])
 revoke all on function private.maintain_security_retention()
   from public, anon, authenticated, service_role;
 
-grant usage on schema private to mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer;
-grant connect on database postgres to mediaiq_security_writer, mediaiq_security_operator;
-
 grant execute on function private.record_trusted_auth_event(text, uuid, jsonb, text, text, text[], text)
   to mediaiq_security_writer;
 grant execute on function private.record_auth_telemetry(text, jsonb, text)
@@ -911,13 +885,30 @@ grant execute on function private.consume_auth_throttle(text, text, text[])
 grant execute on function private.maintain_security_retention()
   to mediaiq_security_maintainer;
 
-alter table public.audit_events owner to mediaiq_security_owner;
-alter table private.audit_event_types owner to mediaiq_security_owner;
+revoke all on table public.audit_events
+  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
+revoke all on table private.auth_telemetry
+  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
+revoke all on table private.audit_events_archive
+  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
+revoke all on table private.security_counters
+  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
+revoke all on table private.audit_event_types
+  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
 
+reset role;
+
+grant usage on schema private to mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer;
+-- CONNECT is not granted here. PostgreSQL grants CONNECT on a database to
+-- PUBLIC by default, and the local PostgreSQL 17 rehearsal connected through
+-- that default. A role-specific grant is redundant while PUBLIC still has
+-- CONNECT. The migration role does not own the database, so the previous
+-- GRANT CONNECT warned and granted nothing. This migration does not add a
+-- broader database privilege in its place. If PUBLIC CONNECT is revoked,
+-- only the database owner can grant CONNECT. That hosted state was not
+-- rechecked here.
 grant usage on schema public to mediaiq_security_owner;
 grant usage on schema extensions to mediaiq_security_owner;
-grant execute on function extensions.digest(text, text) to mediaiq_security_owner;
-grant execute on function extensions.gen_random_bytes(integer) to mediaiq_security_owner;
 
 revoke all on table public.workspaces
   from mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
@@ -930,18 +921,5 @@ revoke all on table public.business_members
 revoke all on table public.industry_taxonomy
   from mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
 
-revoke all on table public.audit_events
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-revoke all on table private.auth_telemetry
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-revoke all on table private.audit_events_archive
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-revoke all on table private.security_counters
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-revoke all on table private.security_secrets
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-revoke all on table private.audit_event_types
-  from mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-
-revoke create on schema public, extensions, private from mediaiq_security_owner;
-revoke mediaiq_security_owner from current_user;
+revoke create on schema public, private from mediaiq_security_owner;
+revoke set option for mediaiq_security_owner from current_user;

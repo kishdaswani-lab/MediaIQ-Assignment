@@ -2,7 +2,7 @@
 -- This migration does not call the function and does not change the live hold.
 -- Unknown billing on the usage row stays unknown. Spent balances are not assigned.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
 
 -- Counts rows for every owner. BYPASSRLS is confined to this nologin role.
@@ -17,7 +17,11 @@ create role mediaiq_mia_reservation_counter
   nocreatedb;
 
 alter role mediaiq_mia_reservation_counter set search_path = '';
+grant mediaiq_mia_reservation_counter to current_user with set true, inherit false;
 grant usage on schema private to mediaiq_mia_reservation_counter;
+
+set role mediaiq_evidence_owner;
+grant references on table private.mia_usage to mediaiq_evidence_owner;
 
 create table private.mia_reservation_reconciliation (
   accounting_ref uuid not null,
@@ -57,6 +61,10 @@ begin
 end;
 $$;
 
+revoke all on function private.prevent_reservation_reconciliation_mutation()
+  from public, anon, authenticated, service_role, mediaiq_evidence_writer,
+    mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
+
 create trigger mia_reservation_reconciliation_immutable
   before update or delete on private.mia_reservation_reconciliation
   for each row
@@ -89,6 +97,9 @@ create policy mia_reservation_reconciliation_owner_insert
 
 grant select on table private.mia_usage to mediaiq_mia_reservation_counter;
 grant select on table private.mia_reservation_reconciliation to mediaiq_mia_reservation_counter;
+
+revoke references on table private.mia_usage from mediaiq_evidence_owner;
+reset role;
 
 create function private.count_unreconciled_mia_usage()
 returns table (
@@ -132,7 +143,10 @@ revoke all on function private.count_unreconciled_mia_usage()
 grant execute on function private.count_unreconciled_mia_usage()
   to mediaiq_evidence_owner;
 
+grant create on schema private to mediaiq_mia_reservation_counter;
 alter function private.count_unreconciled_mia_usage() owner to mediaiq_mia_reservation_counter;
+revoke create on schema private from mediaiq_mia_reservation_counter;
+revoke set option for mediaiq_mia_reservation_counter from current_user;
 
 create function private.reconcile_unknown_reservation(
   p_owner_id uuid,
@@ -321,13 +335,7 @@ revoke all on function private.reconcile_unknown_reservation(uuid, uuid, numeric
 grant execute on function private.reconcile_unknown_reservation(uuid, uuid, numeric, numeric, text)
   to mediaiq_evidence_writer;
 
-revoke all on function private.prevent_reservation_reconciliation_mutation()
-  from public, anon, authenticated, service_role, mediaiq_evidence_writer,
-    mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
-
-alter table private.mia_reservation_reconciliation owner to mediaiq_evidence_owner;
-alter function private.prevent_reservation_reconciliation_mutation() owner to mediaiq_evidence_owner;
 alter function private.reconcile_unknown_reservation(uuid, uuid, numeric, numeric, text) owner to mediaiq_evidence_owner;
 
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

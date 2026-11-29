@@ -4,8 +4,9 @@
 -- an evidence row and replace the latest exchange. A trigger still rejects
 -- changes to the CSV, summary, owner, and versions.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
+set role mediaiq_evidence_owner;
 
 create function private.campaign_evidence_source_immutable()
 returns trigger
@@ -849,5 +850,6 @@ alter table private.mia_request owner to mediaiq_evidence_owner;
 alter table private.mia_usage owner to mediaiq_evidence_owner;
 alter table private.mia_approved_provider owner to mediaiq_evidence_owner;
 
+reset role;
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

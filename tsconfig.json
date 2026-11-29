@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "src/server/auth/policy.test.ts", "src/server/auth/audit-signature.test.ts", "src/server/evidence/evidence.test.ts"]
+  "exclude": ["node_modules", "src/server/auth/policy.test.ts", "src/server/auth/audit-signature.test.ts", "src/server/auth/writer.test.ts", "src/server/evidence/evidence.test.ts"]
 }

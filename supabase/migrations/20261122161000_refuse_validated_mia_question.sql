@@ -178,9 +178,9 @@ grant execute on function private.refuse_validated_mia_question(uuid, uuid, uuid
 grant execute on function private.read_mia_request(uuid, uuid, uuid)
   to mediaiq_evidence_writer;
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
 alter function private.refuse_validated_mia_question(uuid, uuid, uuid, text) owner to mediaiq_evidence_owner;
 alter function private.read_mia_request(uuid, uuid, uuid) owner to mediaiq_evidence_owner;
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

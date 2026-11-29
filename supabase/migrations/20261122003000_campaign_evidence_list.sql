@@ -2,7 +2,7 @@
 -- Stage 2 migration, its roles, its policies, or the audit architecture.
 -- It does not grant table privileges and does not return source text.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
 
 create function private.list_campaign_evidence(
@@ -105,6 +105,8 @@ alter function private.list_campaign_evidence(uuid, integer, timestamptz, uuid)
 
 revoke create on schema private from mediaiq_evidence_owner;
 
+set role mediaiq_evidence_owner;
+
 revoke all on function private.list_campaign_evidence(uuid, integer, timestamptz, uuid)
   from public, anon, authenticated, service_role,
     mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
@@ -112,4 +114,5 @@ revoke all on function private.list_campaign_evidence(uuid, integer, timestamptz
 grant execute on function private.list_campaign_evidence(uuid, integer, timestamptz, uuid)
   to mediaiq_evidence_writer;
 
-revoke mediaiq_evidence_owner from current_user;
+reset role;
+revoke set option for mediaiq_evidence_owner from current_user;

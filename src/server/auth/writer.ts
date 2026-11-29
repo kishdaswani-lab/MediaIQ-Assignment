@@ -1,4 +1,7 @@
+import "server-only";
 import postgres from "postgres";
+
+const configuredMessage = "security writer is not configured";
 
 type SecuritySql = ReturnType<typeof postgres>;
 
@@ -10,17 +13,27 @@ export function securitySql(): SecuritySql {
   const connection = process.env.MEDIAIQ_SECURITY_DATABASE_URL;
 
   if (!connection) {
-    throw new Error("security writer is not configured");
+    throw new Error(configuredMessage);
   }
 
   if (!globalForSecurity.mediaiqSecuritySql) {
-    globalForSecurity.mediaiqSecuritySql = postgres(connection, {
-      prepare: false,
-      max: 5,
-      idle_timeout: 20,
-      connect_timeout: 5,
-    });
+    globalForSecurity.mediaiqSecuritySql = openSecurityWriter(connection);
   }
 
   return globalForSecurity.mediaiqSecuritySql;
+}
+
+function openSecurityWriter(connection: string): SecuritySql {
+  try {
+    return postgres(connection, {
+      prepare: false,
+      // max 1 is a per-process limit, not a global connection guarantee.
+      max: 1,
+      idle_timeout: 20,
+      connect_timeout: 5,
+      onnotice: false,
+    });
+  } catch {
+    throw new Error(configuredMessage);
+  }
 }

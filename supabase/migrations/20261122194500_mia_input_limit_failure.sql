@@ -1,7 +1,7 @@
 -- Terminal pre-dispatch failure when a request cannot fit the input ceiling.
 -- No usage row and no budget reservation.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
 
 create function private.fail_mia_request_before_dispatch(
@@ -104,4 +104,4 @@ alter function private.fail_mia_request_before_dispatch(uuid, uuid, uuid)
   owner to mediaiq_evidence_owner;
 
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

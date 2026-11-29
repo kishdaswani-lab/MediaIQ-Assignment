@@ -38,9 +38,8 @@ alter role mediaiq_evidence_writer set statement_timeout = '5s';
 alter role mediaiq_evidence_writer set idle_in_transaction_session_timeout = '10s';
 
 grant usage on schema private to mediaiq_evidence_owner, mediaiq_evidence_writer;
-grant connect on database postgres to mediaiq_evidence_writer;
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 
 create table private.campaign_evidence (
   id uuid primary key default gen_random_uuid(),
@@ -291,6 +290,8 @@ alter function private.delete_campaign_evidence(uuid, uuid) owner to mediaiq_evi
 
 revoke create on schema private from mediaiq_evidence_owner;
 
+set role mediaiq_evidence_owner;
+
 revoke all on function private.insert_campaign_evidence(uuid, text, jsonb, text, text)
   from public, anon, authenticated, service_role,
     mediaiq_security_owner, mediaiq_security_writer, mediaiq_security_maintainer, mediaiq_security_operator;
@@ -308,4 +309,5 @@ grant execute on function private.read_campaign_evidence(uuid, uuid)
 grant execute on function private.delete_campaign_evidence(uuid, uuid)
   to mediaiq_evidence_writer;
 
-revoke mediaiq_evidence_owner from current_user;
+reset role;
+revoke set option for mediaiq_evidence_owner from current_user;

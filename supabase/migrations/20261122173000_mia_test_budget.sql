@@ -3,8 +3,9 @@
 -- until a separate owner decision supplies the price card.
 -- PHP 500 and USD 8 are independent ceilings. No exchange rate is stored.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
+set role mediaiq_evidence_owner;
 
 create table private.mia_test_budget (
   singleton boolean primary key default true,
@@ -518,5 +519,6 @@ alter function private.record_mia_attempt_outcome(
   uuid, uuid, integer, text, text, integer, integer, integer, numeric, numeric, integer, text, jsonb, text, text, text
 ) owner to mediaiq_evidence_owner;
 
+reset role;
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

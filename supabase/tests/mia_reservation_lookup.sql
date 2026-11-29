@@ -67,18 +67,69 @@ begin
     raise exception 'lookup function security attributes are wrong';
   end if;
 
+  -- The bootstrap superuser's creator grant leaves mediaiq_migrator with ADMIN
+  -- on this role and with INHERIT and SET false. That persistent administration
+  -- is an open architecture exception, not an approved production decision.
   if exists (
-    select 1
-    from pg_catalog.pg_auth_members as membership
-    join pg_catalog.pg_roles as granted on granted.oid = membership.roleid
-    where granted.rolname = 'mediaiq_mia_reservation_reader'
-  ) or exists (
     select 1
     from pg_catalog.pg_roles
     where rolname = 'mediaiq_mia_reservation_reader'
       and (rolcanlogin or rolinherit or rolsuper or rolcreaterole or rolcreatedb or not rolbypassrls)
   ) then
-    raise exception 'lookup reader role is not a confined bypass role';
+    raise exception 'lookup reader role attributes are wrong';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.pg_auth_members as membership
+    join pg_catalog.pg_roles as granted on granted.oid = membership.roleid
+    join pg_catalog.pg_roles as member on member.oid = membership.member
+    where granted.rolname = 'mediaiq_mia_reservation_reader'
+      and member.rolname = 'mediaiq_migrator'
+      and (membership.inherit_option or membership.set_option)
+  ) or pg_catalog.pg_has_role('mediaiq_migrator', 'mediaiq_mia_reservation_reader', 'SET')
+    or pg_catalog.pg_has_role('mediaiq_migrator', 'mediaiq_mia_reservation_reader', 'USAGE')
+  then
+    raise exception 'migration role can inherit or assume the lookup reader';
+  end if;
+
+  if (
+    select count(*)
+    from pg_catalog.pg_auth_members as membership
+    join pg_catalog.pg_roles as granted on granted.oid = membership.roleid
+    join pg_catalog.pg_roles as member on member.oid = membership.member
+    join pg_catalog.pg_roles as grantor on grantor.oid = membership.grantor
+    where granted.rolname = 'mediaiq_mia_reservation_reader'
+      and member.rolname = 'mediaiq_migrator'
+      and grantor.rolname = 'postgres'
+      and membership.admin_option
+      and not membership.inherit_option
+      and not membership.set_option
+  ) <> 1
+  or exists (
+    select 1
+    from pg_catalog.pg_auth_members as membership
+    join pg_catalog.pg_roles as granted on granted.oid = membership.roleid
+    join pg_catalog.pg_roles as member on member.oid = membership.member
+    join pg_catalog.pg_roles as grantor on grantor.oid = membership.grantor
+    where granted.rolname = 'mediaiq_mia_reservation_reader'
+      and member.rolname = 'mediaiq_migrator'
+      and membership.admin_option
+      and grantor.rolname is distinct from 'postgres'
+  ) then
+    raise exception 'lookup reader creator admin membership is not the single postgres grant';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.pg_auth_members as membership
+    join pg_catalog.pg_roles as granted on granted.oid = membership.roleid
+    join pg_catalog.pg_roles as member on member.oid = membership.member
+    where granted.rolname = 'mediaiq_mia_reservation_reader'
+      and member.rolname is distinct from 'mediaiq_migrator'
+      and (membership.admin_option or membership.inherit_option or membership.set_option)
+  ) then
+    raise exception 'unexpected member can administer, inherit, or assume the lookup reader';
   end if;
 
   if pg_catalog.has_table_privilege('mediaiq_evidence_writer', 'private.mia_usage', 'select')

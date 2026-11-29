@@ -9,7 +9,10 @@ create role mediaiq_mia_reservation_reader
   nocreatedb;
 
 alter role mediaiq_mia_reservation_reader set search_path = '';
+grant mediaiq_mia_reservation_reader to current_user with set true, inherit false;
 grant usage on schema private to mediaiq_mia_reservation_reader;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
 
 grant select (
   accounting_ref,
@@ -37,6 +40,9 @@ grant select (
   accounting_ref,
   attempt_number
 ) on table private.mia_reservation_reconciliation to mediaiq_mia_reservation_reader;
+
+reset role;
+revoke set option for mediaiq_evidence_owner from current_user;
 
 create function private.list_eligible_mia_reservations(p_owner_id uuid)
 returns table (
@@ -113,4 +119,7 @@ revoke all on function private.list_eligible_mia_reservations(uuid)
 grant execute on function private.list_eligible_mia_reservations(uuid)
   to mediaiq_evidence_writer;
 
+grant create on schema private to mediaiq_mia_reservation_reader;
 alter function private.list_eligible_mia_reservations(uuid) owner to mediaiq_mia_reservation_reader;
+revoke create on schema private from mediaiq_mia_reservation_reader;
+revoke set option for mediaiq_mia_reservation_reader from current_user;

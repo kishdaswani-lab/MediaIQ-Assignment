@@ -2,12 +2,15 @@
 -- The previous function stored cached input in the other-billable argument and
 -- then wrote other_billable_tokens as null. This replacement keeps that column.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
+set role mediaiq_evidence_owner;
 
 drop function private.record_mia_attempt_outcome(
   uuid, uuid, integer, text, text, integer, integer, integer, numeric, numeric, integer, text, jsonb, text, text, text
 );
+
+reset role;
 
 create function private.record_mia_attempt_outcome(
   p_owner_id uuid,
@@ -273,4 +276,4 @@ alter function private.record_mia_attempt_outcome(
 ) owner to mediaiq_evidence_owner;
 
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

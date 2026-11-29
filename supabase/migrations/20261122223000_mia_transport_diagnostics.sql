@@ -2,8 +2,9 @@
 -- These columns are not returned by the customer request reader.
 -- Unknown billing still keeps the worst-case reservation.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
+set role mediaiq_evidence_owner;
 
 alter table private.mia_usage
   add column transport_outcome text,
@@ -405,5 +406,6 @@ alter function private.record_mia_attempt_outcome(
   uuid, uuid, integer, text, text, integer, integer, integer, numeric, numeric, integer, text, jsonb, text, text, text, integer, text, boolean, integer, text, boolean
 ) owner to mediaiq_evidence_owner;
 
+reset role;
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;

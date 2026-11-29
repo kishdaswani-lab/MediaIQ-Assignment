@@ -265,4 +265,4 @@ $migration$;
 select pg_catalog.set_config('role', 'none', false);
 
 revoke create on schema private from mediaiq_security_owner;
-revoke mediaiq_security_owner from current_user;
+revoke set option for mediaiq_security_owner from current_user;

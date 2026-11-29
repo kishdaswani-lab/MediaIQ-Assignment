@@ -2,7 +2,7 @@
 -- This is separate from the four intent refusals and from a provider refusal.
 -- It writes no usage row, reserves no budget, and does not replace the saved exchange.
 
-grant mediaiq_evidence_owner to current_user;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
 grant create on schema private to mediaiq_evidence_owner;
 
 create function private.refuse_mia_selection(
@@ -129,4 +129,4 @@ alter function private.refuse_mia_selection(uuid, uuid, uuid, text)
   owner to mediaiq_evidence_owner;
 
 revoke create on schema private from mediaiq_evidence_owner;
-revoke mediaiq_evidence_owner from current_user;
+revoke set option for mediaiq_evidence_owner from current_user;
