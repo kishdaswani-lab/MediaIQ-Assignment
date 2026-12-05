@@ -53,7 +53,7 @@ This repository has no live URL. Vercel is the selected host in the decision reg
 
 ## GitHub Actions
 
-The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. A green run must be read from GitHub Actions. A valid workflow file is not itself a successful run.
+The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. Node.js 24 matches the type-stripping flag used by `npm test`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. A green run must be read from GitHub Actions. A valid workflow file is not itself a successful run.
 
 ## Implemented walkthrough
 
