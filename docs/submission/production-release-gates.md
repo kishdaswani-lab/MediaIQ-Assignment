@@ -6,11 +6,11 @@ The owner’s rule for this milestone is that deployment waits until the databas
 
 | Gate | State | Why |
 | --- | --- | --- |
-| Database architecture chosen | REQUIRES OWNER APPROVAL | Options A, B, and C are in `database-security-options.md`. The recommendation is Option B. It is not adopted. |
-| Privilege remediation approved and applied | BLOCKED | No new migration was added or applied. Migrator `ADMIN` and reservation `BYPASSRLS` remain as reviewed. |
-| Owner isolation tested on a database | UNVERIFIED | Unit tests check the server action’s user id. A direct login as the writer was not tested. |
+| Database architecture chosen | IMPLEMENTED LOCALLY | The owner approved Option B. `20261205233000_verified_session_owner.sql` is in the repository. It was not applied to hosted Supabase or to the existing local database. |
+| Privilege remediation approved and applied | PARTIAL | The evidence writer lost `EXECUTE` on owner functions. Reservation reader and counter remain `NOLOGIN` with `BYPASSRLS` for the global hold count. The lookup rejects an owner id that is not `auth.uid()`. This is not applied to a hosted database. |
+| Owner isolation tested on a database | TESTED ON ISOLATED POSTGRESQL 17 | Two session identities were tested on a new container and a new volume, then both were removed. JWT signature rejection was not replayed. PostgREST performs that check. |
 | Migration baseline approved for production | BLOCKED | The sentence remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT. |
-| Runtime credentials least-privileged | BLOCKED | The writer login is still a cross-owner function gateway. |
+| Runtime credentials least-privileged | LOCAL DESIGN ONLY | Owner evidence calls use the signed-in Supabase session. The writer URL is not that path. The production writer gate remains closed. The authentication-audit writer is unchanged. |
 | Production evidence connection may be enabled | BLOCKED | `src/server/evidence/pool.ts` still refuses production and preview. That refusal stays. |
 | Provider and model approved | REQUIRES OWNER APPROVAL | P3. The comparison recommends `gpt-6-luna` and does not select it. |
 | Provider terms accepted | REQUIRES OWNER APPROVAL | P4. Default retention is documented. It is not accepted. |

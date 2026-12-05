@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { evidenceSql } from "@/server/evidence/pool";
+import { sessionQuery } from "@/server/db/session-query";
 import type { EvidenceSummary } from "@/server/evidence/types";
 import { buildEvidencePacket, buildMiaPanelDocument, classifyQuestion, renderMiaAnswer, type FactReference, type MiaRefusalCode } from "./engine";
 import { selectQuestionContext, type SelectionRefusalCode } from "./selection";
@@ -134,10 +134,10 @@ type ContextRow = {
   latest_exchange_at: unknown;
 };
 
-let openDatabase: () => Sql = () => evidenceSql() as unknown as Sql;
+let openDatabase: () => Sql = () => sessionQuery();
 
 export function replaceMiaDatabase(next?: () => Sql): void {
-  openDatabase = next ?? (() => evidenceSql() as unknown as Sql);
+  openDatabase = next ?? (() => sessionQuery());
 }
 
 export function newMiaIdempotencyKey(): string {
@@ -232,11 +232,12 @@ async function validatedFollowUp(ownerId: string, evidenceId: string): Promise<V
 }
 
 export async function readMiaContext(ownerId: string, evidenceId: string): Promise<MiaContext | null> {
+  noteSessionOwner(ownerId);
   let rows: ContextRow[];
   try {
     rows = (await database()`
       select id, summary, latest_question, latest_answer, latest_exchange_at
-      from private.read_mia_evidence_context(${ownerId}::uuid, ${evidenceId}::uuid)
+      from public.read_mia_evidence_context(${evidenceId}::uuid)
     `) as ContextRow[];
   } catch (error) {
     throw publish(error);
@@ -256,8 +257,7 @@ async function openRequest(
   try {
     rows = (await database()`
       select request_id, state, result_code
-      from private.open_mia_request(
-        ${ownerId}::uuid,
+      from public.open_mia_request(
         ${evidenceId}::uuid,
         ${requestType},
         ${idempotencyKey},
@@ -507,10 +507,10 @@ async function failBeforeDispatch(
   evidenceId: string,
   requestId: string,
 ): Promise<string | null> {
+  noteSessionOwner(ownerId);
   const rows = (await database()`
     select result_code
-    from private.fail_mia_request_before_dispatch(
-      ${ownerId}::uuid,
+    from public.fail_mia_request_before_dispatch(
       ${evidenceId}::uuid,
       ${requestId}::uuid
     )
@@ -523,9 +523,10 @@ async function claimDispatch(ownerId: string, requestId: string): Promise<{
   provider: string | null;
   model: string | null;
 }> {
+  noteSessionOwner(ownerId);
   const rows = (await database()`
     select authorized, provider, model
-    from private.claim_mia_dispatch(${ownerId}::uuid, ${requestId}::uuid)
+    from public.claim_mia_dispatch(${requestId}::uuid)
   `) as { authorized?: unknown; provider?: unknown; model?: unknown }[];
   return {
     authorized: rows[0]?.authorized === true,
@@ -550,14 +551,14 @@ async function recordDispatch(
     transport?: ProviderTransport;
   },
 ): Promise<void> {
+  noteSessionOwner(ownerId);
   const canonicalQuestion = input.question ? canonicalizeMiaQuestion(input.question) : null;
   const exchangeQuestion = canonicalQuestion && input.renderedText ? canonicalQuestion : null;
   const exchangeAnswer = exchangeQuestion ? input.renderedText : null;
   const transport = input.transport;
   await database()`
     select usage_updated
-    from private.record_mia_attempt_outcome(
-      ${ownerId}::uuid,
+    from public.record_mia_attempt_outcome(
       ${request.requestId}::uuid,
       ${1}::integer,
       ${input.outcome},
@@ -662,12 +663,12 @@ async function selectionRefusalAttempt(
   requestId: string,
   code: SelectionRefusalCode,
 ): Promise<{ state: string; resultCode: "refused" | "unchanged"; renderedText: string } | "ambiguous"> {
+  noteSessionOwner(ownerId);
   let rows: RefusalRow[];
   try {
     rows = (await database()`
       select request_id, state, result_code, rendered_text
-      from private.refuse_mia_selection(
-        ${ownerId}::uuid,
+      from public.refuse_mia_selection(
         ${evidenceId}::uuid,
         ${requestId}::uuid,
         ${code}
@@ -719,12 +720,12 @@ async function refusalAttempt(
   requestId: string,
   code: MiaRefusalCode,
 ): Promise<{ state: string; resultCode: "refused" | "unchanged"; renderedText: string } | "ambiguous"> {
+  noteSessionOwner(ownerId);
   let rows: RefusalRow[];
   try {
     rows = (await database()`
       select request_id, state, result_code, rendered_text
-      from private.refuse_validated_mia_question(
-        ${ownerId}::uuid,
+      from public.refuse_validated_mia_question(
         ${evidenceId}::uuid,
         ${requestId}::uuid,
         ${code}
@@ -761,11 +762,12 @@ async function readOwnedRequest(
   createdAt: string | null;
   completedAt: string | null;
 } | null> {
+  noteSessionOwner(ownerId);
   let rows: ReadRow[];
   try {
     rows = (await database()`
       select request_id, request_type, state, rendered_text, failure_category, created_at, completed_at
-      from private.read_mia_request(${ownerId}::uuid, ${evidenceId}::uuid, ${requestId}::uuid)
+      from public.read_mia_request(${evidenceId}::uuid, ${requestId}::uuid)
     `) as ReadRow[];
   } catch (error) {
     throw publish(error);
@@ -785,6 +787,12 @@ async function readOwnedRequest(
     createdAt: timestamp(row.created_at),
     completedAt: timestamp(row.completed_at),
   };
+}
+
+function noteSessionOwner(ownerId: string): void {
+  if (!UUID.test(ownerId)) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
 }
 
 function assertVersions(evidence: MiaEvidenceIdentity): void {
@@ -850,7 +858,7 @@ export async function listEligibleUnknownReservations(ownerId: string): Promise<
   try {
     rows = (await database()`
       select request_id, attempt_number, billing_status, php_amount, usd_amount
-      from private.list_eligible_mia_reservations(${ownerId}::uuid)
+      from public.list_eligible_mia_reservations()
     `) as typeof rows;
   } catch (error) {
     throw publish(error);
@@ -884,6 +892,7 @@ export async function reconcileUnknownReservation(
   phpAmount: string,
   usdAmount: string,
 ): Promise<ReservationReconciliation> {
+  noteSessionOwner(ownerId);
   let rows: {
     reconciled?: unknown;
     already_recorded?: unknown;
@@ -895,11 +904,10 @@ export async function reconcileUnknownReservation(
   try {
     rows = (await database()`
       select reconciled, already_recorded, php_reserved, usd_reserved, php_spent, usd_spent
-      from private.reconcile_unknown_reservation(
-        ${ownerId}::uuid,
+      from public.reconcile_unknown_reservation(
         ${requestId}::uuid,
-        ${phpAmount}::numeric,
-        ${usdAmount}::numeric,
+        ${phpAmount},
+        ${usdAmount},
         ${reservationReleaseReason}
       )
     `) as typeof rows;

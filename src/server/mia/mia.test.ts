@@ -136,13 +136,13 @@ describe("MIA request service", () => {
     assert.equal(created.availability, "awaiting_provider");
     assert.equal(created.renderedText, null);
     assert.equal(created.createdAt, "2024-03-02T00:00:00.000Z");
-    assert.notEqual(calls[0].values[3], calls[2].values[3]);
-    assert.equal(calls[0].values[2], "performance_summary");
-    assert.equal(calls[0].values[5], null);
-    assert.equal(calls[0].values[4], calls[2].values[4]);
+    assert.notEqual(calls[0].values[2], calls[2].values[2]);
+    assert.equal(calls[0].values[1], "performance_summary");
+    assert.equal(calls[0].values[4], null);
+    assert.equal(calls[0].values[3], calls[2].values[3]);
     assert.equal(calls[1].text.includes("read_mia_request"), true);
-    assert.equal(calls[1].values[0], userA);
-    assert.equal(calls[1].values[1], evidenceId);
+    assert.equal(calls[1].values[0], evidenceId);
+    assert.equal(calls[1].values.includes(userA), false);
     assert.equal(joinedSql().includes("refuse_validated_mia_question"), false);
     assert.equal(joinedSql().includes("claim_mia_dispatch"), false);
     assert.equal(joinedSql().includes("record_mia_attempt_outcome"), false);
@@ -160,9 +160,9 @@ describe("MIA request service", () => {
     const first = await openEvidenceQuestion(userA, evidence, "  What\r\nis spend? ", "question-key");
     const retry = await openEvidenceQuestion(userA, evidence, "What is spend?", "question-key");
     assert.equal(first.requestId, retry.requestId);
-    assert.equal(calls[0].values[3], "question-key");
-    assert.equal(calls[0].values[5], "What is spend?");
-    assert.equal(calls[0].values[4], calls[2].values[4]);
+    assert.equal(calls[0].values[2], "question-key");
+    assert.equal(calls[0].values[4], "What is spend?");
+    assert.equal(calls[0].values[3], calls[2].values[3]);
 
     rows = [{ request_id: requestId, state: "validating", result_code: "fingerprint_mismatch" }];
     await assert.rejects(
@@ -182,9 +182,9 @@ describe("MIA request service", () => {
     ];
     await openEvidenceQuestion(userA, evidence, "What is spend?", firstKey);
     await openEvidenceQuestion(userA, evidence, "What is revenue?", secondKey);
+    assert.notEqual(calls[0].values[2], calls[2].values[2]);
     assert.notEqual(calls[0].values[3], calls[2].values[3]);
-    assert.notEqual(calls[0].values[4], calls[2].values[4]);
-    assert.equal(calls[0].values[2], "evidence_question");
+    assert.equal(calls[0].values[1], "evidence_question");
     assert.equal(calls[1].text.includes("read_mia_request"), true);
     assert.equal(calls[0].text.includes("read_mia_evidence_context"), false);
 
@@ -242,7 +242,7 @@ describe("MIA request service", () => {
     assert.equal(refused.renderedText, databaseSentence);
     assert.equal(refused.state, "refused");
     assert.equal(refused.availability, "refused");
-    assert.equal(refusalCall?.values[3], "recommendation");
+    assert.equal(refusalCall?.values[2], "recommendation");
     assert.equal(refusalCall?.values.includes(databaseSentence), false);
     assert.equal(calls.filter((call) => call.text.includes("open_mia_request")).length, 1);
     assert.equal(joinedSql().includes("claim_mia_dispatch"), false);
@@ -301,10 +301,10 @@ describe("MIA request service", () => {
     assert.equal(result.alreadyRecorded, false);
     assert.equal(result.phpSpent, "0");
     assert.equal(result.usdSpent, "0");
-    assert.equal(calls[0].values[0], userA);
-    assert.equal(calls[0].values[2], "0.03872");
-    assert.equal(calls[0].values[3], "0.00055");
-    assert.equal(calls[0].values[4], "owner_authorized_unknown_billing_release");
+    assert.equal(calls[0].values.includes(userA), false);
+    assert.equal(calls[0].values[1], "0.03872");
+    assert.equal(calls[0].values[2], "0.00055");
+    assert.equal(calls[0].values[3], "owner_authorized_unknown_billing_release");
     assert.equal(calls[0].text.includes("reconcile_unknown_reservation"), true);
     assert.equal(calls[0].text.includes("mia_usage"), false);
     assert.equal(calls[0].text.includes("billing_status"), false);
@@ -325,7 +325,7 @@ describe("MIA request service", () => {
       phpAmount: "0.03872",
       usdAmount: "0.00055",
     }]);
-    assert.equal(calls[0].values[0], userA);
+    assert.equal(calls[0].values.includes(userA), false);
     assert.equal(calls[0].text.includes("list_eligible_mia_reservations"), true);
     assert.equal(calls[0].text.includes("reconcile_unknown_reservation"), false);
     assert.equal(/\b(update|insert|delete)\b/i.test(calls[0].text), false);
@@ -560,7 +560,7 @@ describe("MIA authenticated actions", () => {
       assert.equal(listed.reservations[0].phpAmount, "0.03872");
       assert.equal(listed.reservations[0].usdAmount, "0.00055");
     }
-    assert.equal(calls[0].values[0], userA);
+    assert.equal(JSON.stringify(calls[0].values).includes(userA), false);
     assert.equal(JSON.stringify(calls[0].values).includes(forgedOwner), false);
 
     const released = await reconcileMiaReservationAction({

@@ -108,16 +108,16 @@ describe("evidence service", () => {
     const detail = await insertEvidence(ownerId, sourceText, summary);
 
     assert.equal(calls.length, 2);
-    assert.match(calls[0].text, /private\.insert_campaign_evidence/);
+    assert.match(calls[0].text, /public\.insert_campaign_evidence/);
+    assert.equal(calls[0].text.includes(ownerId), false);
     assert.deepEqual(calls[0].values, [
-      ownerId,
       sourceText,
       { json: summary },
       PARSER_VERSION,
       CALCULATION_VERSION,
     ]);
-    assert.match(calls[1].text, /private\.read_campaign_evidence/);
-    assert.deepEqual(calls[1].values, [ownerId, evidenceId]);
+    assert.match(calls[1].text, /public\.read_campaign_evidence/);
+    assert.deepEqual(calls[1].values, [evidenceId]);
     assert.equal(detail.id, evidenceId);
     assert.equal(detail.createdAt, createdAt.toISOString());
     assert.equal(detail.parserVersion, PARSER_VERSION);
@@ -185,11 +185,11 @@ describe("evidence service", () => {
 
     const detail = await readEvidence(ownerId, evidenceId);
 
-    assert.match(calls[0].text, /private\.read_campaign_evidence/);
+    assert.match(calls[0].text, /public\.read_campaign_evidence/);
     assert.equal(calls[0].text.includes("source_text"), false);
     assert.equal(calls[0].text.includes("owner_id"), false);
     assert.equal(calls[0].text.includes("latest_question"), false);
-    assert.deepEqual(calls[0].values, [ownerId, evidenceId]);
+    assert.deepEqual(calls[0].values, [evidenceId]);
     assert.equal(detail?.id, evidenceId);
     assert.equal(detail?.summary.currencies[0].currency, "USD");
     assert.equal(detail && "sourceText" in detail, false);
@@ -237,12 +237,12 @@ describe("evidence service", () => {
       beforeId: evidenceId,
     });
 
-    assert.match(calls[0].text, /private\.list_campaign_evidence/);
+    assert.match(calls[0].text, /public\.list_campaign_evidence/);
     assert.equal(calls[0].text.includes("summary"), false);
     assert.equal(calls[0].text.includes("source_text"), false);
     assert.equal(calls[0].text.includes("owner_id"), false);
     assert.equal(calls[0].text.includes("latest_"), false);
-    assert.deepEqual(calls[0].values, [ownerId, 20, "2024-04-01T00:00:00.000Z", evidenceId]);
+    assert.deepEqual(calls[0].values, [20, "2024-04-01T00:00:00.000Z", evidenceId]);
     assert.equal(page.length, 2);
     assert.deepEqual(page[0], {
       id: evidenceId,
@@ -267,7 +267,7 @@ describe("evidence service", () => {
     respond = () => [];
 
     assert.deepEqual(await listEvidence(ownerId, 1, null), []);
-    assert.deepEqual(calls[0].values, [ownerId, 1, null, null]);
+    assert.deepEqual(calls[0].values, [1, null, null]);
 
     calls.length = 0;
     const error = await catchError(() => listEvidence(ownerId, 51, null));
@@ -280,8 +280,8 @@ describe("evidence service", () => {
   it("returns true only when delete confirms the requested id", async () => {
     respond = () => [{ id: evidenceId }];
     assert.equal(await deleteEvidence(ownerId, evidenceId), true);
-    assert.match(calls[0].text, /private\.delete_campaign_evidence/);
-    assert.deepEqual(calls[0].values, [ownerId, evidenceId]);
+    assert.match(calls[0].text, /public\.delete_campaign_evidence/);
+    assert.deepEqual(calls[0].values, [evidenceId]);
 
     respond = () => [{ id: null }];
     assert.equal(await deleteEvidence(ownerId, evidenceId), false);
@@ -310,6 +310,8 @@ describe("evidence service", () => {
     assert.equal(serviceSource.includes("securitySql"), false);
     assert.equal(serviceSource.includes("MEDIAIQ_SECURITY_DATABASE_URL"), false);
     assert.equal(serviceSource.includes("SERVICE_ROLE"), false);
+    assert.equal(serviceSource.includes("evidenceSql"), false);
+    assert.equal(serviceSource.includes("${ownerId}"), false);
     assert.equal(serviceSource.includes("createClient"), false);
     assert.equal(serviceSource.includes("private.campaign_evidence"), false);
     assert.equal(serviceSource.includes("formData"), false);

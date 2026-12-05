@@ -129,17 +129,17 @@ describe("provider transport diagnostics", () => {
     assert.equal(result.failureCategory, "provider_rejected");
     const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
     assert.ok(recorded);
-    assert.equal(recorded.values[3], "failed");
-    assert.equal(recorded.values[4], "unknown");
-    assert.equal(recorded.values[5], null);
-    assert.equal(recorded.values[9], null);
+    assert.equal(recorded.values[2], "failed");
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[4], null);
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[13], null);
     assert.equal(recorded.values[14], null);
-    assert.equal(recorded.values[15], null);
-    assert.equal(recorded.values[17], "http_rejected");
-    assert.equal(recorded.values[18], true);
-    assert.equal(recorded.values[19], 401);
-    assert.equal(recorded.values[20], "req_denied");
-    assert.equal(recorded.values[21], false);
+    assert.equal(recorded.values[16], "http_rejected");
+    assert.equal(recorded.values[17], true);
+    assert.equal(recorded.values[18], 401);
+    assert.equal(recorded.values[19], "req_denied");
+    assert.equal(recorded.values[20], false);
     assert.equal(JSON.stringify(recorded.values).includes("SECRET-BODY"), false);
     assert.equal(calls.filter((call) => call.text.includes("record_mia_attempt_outcome")).length, 1);
   });
@@ -185,30 +185,30 @@ describe("provider transport diagnostics", () => {
     });
     const recorded = await recordResult(timedOut, "timed_out");
     assert.equal(fetches, 1);
-    assert.equal(recorded.values[3], "timed_out");
-    assert.equal(recorded.values[4], "unknown");
-    assert.equal(recorded.values[9], null);
-    assert.equal(recorded.values[13], "timeout");
-    assert.equal(recorded.values[17], "timeout");
-    assert.equal(recorded.values[18], false);
+    assert.equal(recorded.values[2], "timed_out");
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[12], "timeout");
+    assert.equal(recorded.values[16], "timeout");
+    assert.equal(recorded.values[17], false);
+    assert.equal(recorded.values[18], null);
     assert.equal(recorded.values[19], null);
-    assert.equal(recorded.values[20], null);
-    assert.equal(recorded.values[21], false);
+    assert.equal(recorded.values[20], false);
   });
 
   it("persists a malformed response without the response body", async () => {
     const malformed = await executeProviderRequest("local-test-key", "{}", 1000, async () =>
       httpResult(200, "SECRET-BODY", "bad id"));
     const recorded = await recordResult(malformed, "failed");
-    assert.equal(recorded.values[3], "failed");
-    assert.equal(recorded.values[4], "unknown");
-    assert.equal(recorded.values[9], null);
-    assert.equal(recorded.values[13], "provider_response_unusable");
-    assert.equal(recorded.values[17], "malformed_response");
-    assert.equal(recorded.values[18], true);
-    assert.equal(recorded.values[19], 200);
-    assert.equal(recorded.values[20], null);
-    assert.equal(recorded.values[21], false);
+    assert.equal(recorded.values[2], "failed");
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[12], "provider_response_unusable");
+    assert.equal(recorded.values[16], "malformed_response");
+    assert.equal(recorded.values[17], true);
+    assert.equal(recorded.values[18], 200);
+    assert.equal(recorded.values[19], null);
+    assert.equal(recorded.values[20], false);
     assert.equal(JSON.stringify(recorded.values).includes("SECRET-BODY"), false);
     assert.equal(JSON.stringify(recorded.values).includes("bad id"), false);
   });
@@ -221,12 +221,12 @@ describe("provider transport diagnostics", () => {
       latencyMs: 12,
       transport: { outcome: "accepted", httpResponseReceived: true, httpStatus: 200, providerRequestId: null },
     }, "reconciliation_required");
-    assert.equal(missing.values[3], "reconciliation_required");
-    assert.equal(missing.values[4], "unknown");
-    assert.equal(missing.values[5], null);
-    assert.equal(missing.values[9], null);
-    assert.equal(missing.values[13], "unreconciled_billing");
-    assert.equal(missing.values[21], false);
+    assert.equal(missing.values[2], "reconciliation_required");
+    assert.equal(missing.values[3], "unknown");
+    assert.equal(missing.values[4], null);
+    assert.equal(missing.values[8], null);
+    assert.equal(missing.values[12], "unreconciled_billing");
+    assert.equal(missing.values[20], false);
 
     const invalid = await recordResult({
       disposition: "completed",
@@ -235,11 +235,11 @@ describe("provider transport diagnostics", () => {
       latencyMs: 12,
       transport: { outcome: "accepted", httpResponseReceived: true, httpStatus: 200, providerRequestId: "req_valid_1" },
     }, "completed");
-    assert.equal(invalid.values[4], "reported");
-    assert.equal(invalid.values[5], 20);
-    assert.equal(invalid.values[6], 8);
-    assert.equal(invalid.values[16], 30);
-    assert.equal(invalid.values[21], false);
+    assert.equal(invalid.values[3], "reported");
+    assert.equal(invalid.values[4], 20);
+    assert.equal(invalid.values[5], 8);
+    assert.equal(invalid.values[15], 30);
+    assert.equal(invalid.values[20], false);
   });
 
   it("records one unknown outcome when the provider client throws", async () => {
@@ -260,10 +260,10 @@ describe("provider transport diagnostics", () => {
     assert.equal(result.failureCategory, "provider_error");
     const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
     assert.ok(recorded);
-    assert.equal(recorded.values[4], "unknown");
-    assert.equal(recorded.values[9], null);
-    assert.equal(recorded.values[17], null);
-    assert.equal(recorded.values[21], false);
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[16], null);
+    assert.equal(recorded.values[20], false);
     assert.equal(JSON.stringify(recorded.values).includes("SECRET-THROWN"), false);
     assert.equal(calls.filter((call) => call.text.includes("record_mia_attempt_outcome")).length, 1);
   });

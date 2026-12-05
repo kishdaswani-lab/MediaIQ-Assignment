@@ -21,7 +21,7 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Live AI answer | OUTSTANDING | Local result was pending or a refusal. |
 | Process liveness check | PARTIALLY COMPLETE | `GET /api/health` returns process liveness only. It is not a database or provider check. No external uptime account is configured. |
 | Production deployment plan | PARTIALLY COMPLETE | `production-readiness.md` and `production-release-gates.md`. No deployment was performed. |
-| Database security decision package | PARTIALLY COMPLETE | `database-security-review.md` and `database-security-options.md`. No option is approved or applied. Direct database isolation was not executed. |
+| Database security decision package | PARTIALLY COMPLETE | Option B is implemented in the repository and tested on an isolated PostgreSQL 17 database. See `database-security-implementation.md`. It is not applied to hosted Supabase and is not a production approval. |
 | Provider comparison | PARTIALLY COMPLETE | `provider-comparison.md`. Public facts were checked on 5 December 2026. No model was selected and no live call was made. |
 | Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
 | One-page reflection | OUTSTANDING | Not written. |

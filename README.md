@@ -23,7 +23,7 @@ Commercial, Audience, Cross-Media, Intelligence, Reports, and Media Planner stat
 
 ## Technology
 
-Next.js 16 App Router, React 19, TypeScript, and a local Supabase stack for authentication. Campaign evidence uses a separate Postgres role. The provider path is OpenAI-shaped and is inactive unless `MEDIAIQ_OPENAI_API_KEY` is set. No production model is selected.
+Next.js 16 App Router, React 19, TypeScript, and a local Supabase stack for authentication. Campaign evidence uses that user's verified session. PostgreSQL applies `auth.uid()`. The provider path is OpenAI-shaped and is inactive unless `MEDIAIQ_OPENAI_API_KEY` is set. No production model is selected.
 
 ## Architecture
 

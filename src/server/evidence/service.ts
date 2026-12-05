@@ -1,6 +1,6 @@
 import "server-only";
+import { sessionQuery } from "@/server/db/session-query";
 import type { EvidenceSummary } from "./types";
-import { evidenceSql } from "./pool";
 
 export const evidenceUnavailableMessage = "The evidence request could not be completed.";
 export const evidenceUnconfirmedMessage =
@@ -73,10 +73,10 @@ type ListRow = {
   currency_codes: unknown;
 };
 
-let openDatabase: () => EvidenceSql = () => evidenceSql() as unknown as EvidenceSql;
+let openDatabase: () => EvidenceSql = () => sessionQuery();
 
 export function replaceEvidenceDatabase(next?: () => EvidenceSql): void {
-  openDatabase = next ?? (() => evidenceSql() as unknown as EvidenceSql);
+  openDatabase = next ?? (() => sessionQuery());
 }
 
 export async function insertEvidence(
@@ -84,12 +84,12 @@ export async function insertEvidence(
   sourceText: string,
   summary: EvidenceSummary,
 ): Promise<EvidenceDetail> {
+  requireSessionContext(ownerId);
   const sql = database();
   let insertedId: string;
   try {
     const inserted = (await sql`
-      select private.insert_campaign_evidence(
-        ${ownerId}::uuid,
+      select public.insert_campaign_evidence(
         ${sourceText},
         ${sql.json(summary)},
         ${summary.parserVersion},
@@ -108,7 +108,7 @@ export async function insertEvidence(
   try {
     const rows = (await sql`
       select id, created_at, summary, parser_version, calculation_version
-      from private.read_campaign_evidence(${ownerId}::uuid, ${insertedId}::uuid)
+      from public.read_campaign_evidence(${insertedId}::uuid)
     `) as DetailRow[];
     const detail = mapDetail(rows[0]);
     if (!detail || detail.id !== insertedId) {
@@ -124,11 +124,12 @@ export async function readEvidence(
   ownerId: string,
   evidenceId: string,
 ): Promise<EvidenceDetail | null> {
+  requireSessionContext(ownerId);
   const sql = database();
   try {
     const rows = (await sql`
       select id, created_at, summary, parser_version, calculation_version
-      from private.read_campaign_evidence(${ownerId}::uuid, ${evidenceId}::uuid)
+      from public.read_campaign_evidence(${evidenceId}::uuid)
     `) as DetailRow[];
     if (rows.length === 0) {
       return null;
@@ -155,6 +156,7 @@ export async function listEvidence(
     throw new EvidenceServiceError("invalid", evidenceInvalidPageMessage);
   }
 
+  requireSessionContext(ownerId);
   const sql = database();
   try {
     const rows = (await sql`
@@ -168,8 +170,7 @@ export async function listEvidence(
         campaign_count,
         channel_count,
         currency_codes
-      from private.list_campaign_evidence(
-        ${ownerId}::uuid,
+      from public.list_campaign_evidence(
         ${limit},
         ${cursor ? cursor.beforeCreatedAt : null},
         ${cursor ? cursor.beforeId : null}
@@ -188,14 +189,21 @@ export async function listEvidence(
 }
 
 export async function deleteEvidence(ownerId: string, evidenceId: string): Promise<boolean> {
+  requireSessionContext(ownerId);
   const sql = database();
   try {
     const deleted = (await sql`
-      select private.delete_campaign_evidence(${ownerId}::uuid, ${evidenceId}::uuid) as id
+      select public.delete_campaign_evidence(${evidenceId}::uuid) as id
     `) as { id: unknown }[];
     return deleted[0]?.id === evidenceId;
   } catch (error) {
     throw publish(error, "unavailable");
+  }
+}
+
+function requireSessionContext(ownerId: string): void {
+  if (typeof ownerId !== "string" || ownerId.length === 0) {
+    throw new EvidenceServiceError("unavailable", evidenceUnavailableMessage);
   }
 }
 

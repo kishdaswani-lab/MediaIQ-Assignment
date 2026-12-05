@@ -301,12 +301,12 @@ describe("MIA provider adapter", () => {
     assert.equal(result.renderedText, null);
     const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
     assert.ok(recorded);
-    assert.equal(recorded.values[4], "unknown");
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[4], null);
     assert.equal(recorded.values[5], null);
-    assert.equal(recorded.values[6], null);
-    assert.equal(recorded.values[7], 3);
-    assert.equal(recorded.values[9], null);
-    assert.equal(recorded.values[16], null);
+    assert.equal(recorded.values[6], 3);
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[15], null);
     assert.equal(recorded.values.includes(0), false);
   });
 
@@ -327,10 +327,10 @@ describe("MIA provider adapter", () => {
     const result = await dispatchValidatedRequest(ownerId, identity(evidence), request(), "What is the clicks for the file?");
     assert.equal(result.state, "completed");
     const recorded = recordCall();
-    assert.equal(recorded.values[3], "completed");
-    assert.equal(recorded.values[4], "reported");
-    assert.equal(recorded.values[5], 20);
-    assert.equal(recorded.values[16], 0);
+    assert.equal(recorded.values[2], "completed");
+    assert.equal(recorded.values[3], "reported");
+    assert.equal(recorded.values[4], 20);
+    assert.equal(recorded.values[15], 0);
   });
 
   it("keeps a provider refusal out of the evidence answer and can settle its usage", async () => {
@@ -362,12 +362,12 @@ describe("MIA provider adapter", () => {
     assert.equal(result.state, "refused");
     assert.equal(result.renderedText, providerRefusalMessage);
     const recorded = recordCall();
-    assert.equal(recorded.values[3], "refused");
-    assert.equal(recorded.values[4], "reported");
-    assert.equal(recorded.values[11], providerRefusalMessage);
-    assert.equal(recorded.values[13], providerFailureCategory.refusal);
+    assert.equal(recorded.values[2], "refused");
+    assert.equal(recorded.values[3], "reported");
+    assert.equal(recorded.values[10], providerRefusalMessage);
+    assert.equal(recorded.values[12], providerFailureCategory.refusal);
+    assert.equal(recorded.values[13], null);
     assert.equal(recorded.values[14], null);
-    assert.equal(recorded.values[15], null);
     assert.equal(joined().includes("REFUSAL-PROSE"), false);
   });
 
@@ -405,9 +405,9 @@ describe("MIA provider adapter", () => {
     responses.length = 0;
     await recordUnsuccessful("failed", { inputTokens: null, cachedInputTokens: null, outputTokens: null, otherBillableTokens: null }, "unknown", providerFailureCategory.failed);
     const uncertain = recordCall();
-    assert.equal(uncertain.values[9], null);
+    assert.equal(uncertain.values[8], null);
+    assert.equal(uncertain.values[13], null);
     assert.equal(uncertain.values[14], null);
-    assert.equal(uncertain.values[15], null);
   });
 
   it("treats a missing or unknown status as unverified", () => {
@@ -476,11 +476,11 @@ describe("MIA provider adapter", () => {
     const result = await dispatchValidatedRequest(ownerId, identity(smallSummary()), request(), "What is the clicks for the file?");
     assert.equal(result.state, "failed");
     const recorded = recordCall();
-    assert.equal(recorded.values[3], "failed");
-    assert.equal(recorded.values[4], "unknown");
-    assert.equal(recorded.values[5], null);
-    assert.equal(recorded.values[9], null);
-    assert.equal(recorded.values[11], null);
+    assert.equal(recorded.values[2], "failed");
+    assert.equal(recorded.values[3], "unknown");
+    assert.equal(recorded.values[4], null);
+    assert.equal(recorded.values[8], null);
+    assert.equal(recorded.values[10], null);
     assert.equal(joined().includes("network down"), false);
   });
 });
@@ -512,12 +512,12 @@ async function recordUnsuccessful(
   assert.equal(result.state, "failed");
   assert.equal(result.renderedText, null);
   const recorded = recordCall();
-  assert.equal(recorded.values[3], "failed");
-  assert.equal(recorded.values[4], billing);
-  assert.equal(recorded.values[13], category);
+  assert.equal(recorded.values[2], "failed");
+  assert.equal(recorded.values[3], billing);
+  assert.equal(recorded.values[12], category);
+  assert.equal(recorded.values[13], null);
   assert.equal(recorded.values[14], null);
-  assert.equal(recorded.values[15], null);
-  assert.notEqual(recorded.values[3], "completed");
+  assert.notEqual(recorded.values[2], "completed");
 }
 
 describe("MIA follow-up context", () => {
@@ -601,8 +601,8 @@ describe("MIA follow-up context", () => {
       "What is the clicks for the file?",
     );
     const contextCall = calls.find((call) => call.text.includes("read_mia_evidence_context"));
-    assert.equal(contextCall?.values[0], ownerId);
-    assert.equal(contextCall?.values[1], evidenceId);
+    assert.equal(contextCall?.values.includes(ownerId), false);
+    assert.equal(contextCall?.values[0], evidenceId);
     assert.match(input, /previous_question\tWhat is Google spend\?/);
     assert.match(input, /\nquestion\tWhat is the clicks for the file\?/);
     assert.equal(input.includes("SECRET-CSV"), false);
@@ -641,7 +641,7 @@ describe("MIA follow-up context", () => {
       const text = strings.join(" ");
       calls.push({ text, values: [...values] });
       if (text.includes("read_mia_evidence_context")) {
-        if (values[0] !== ownerId) {
+        if (values.includes(ownerId)) {
           return [{
             id: evidenceId,
             summary: sampleSummary(),
@@ -667,7 +667,7 @@ describe("MIA follow-up context", () => {
       },
     });
     await dispatchValidatedRequest(ownerId, identity(sampleSummary()), request(), "What is the clicks for the file?");
-    assert.equal(calls.find((call) => call.text.includes("read_mia_evidence_context"))?.values[0], ownerId);
+    assert.equal(calls.find((call) => call.text.includes("read_mia_evidence_context"))?.values.includes(ownerId), false);
     assert.equal(input.includes("FOREIGN-OWNER-EXCHANGE"), false);
   });
 });

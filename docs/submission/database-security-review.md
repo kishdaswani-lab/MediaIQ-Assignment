@@ -1,6 +1,6 @@
 # Database security review
 
-**Status:** decision input. Not an approved security policy and not a migration.
+**Status:** review of the design before Option B. The implemented design is `database-security-implementation.md`. This review was not rewritten. The new migration was not applied to hosted Supabase.
 
 **Retrieved from this repository on 5 December 2026.** No hosted database was queried. No local database catalog was changed. Findings below come from migration files, SQL tests, and application source.
 

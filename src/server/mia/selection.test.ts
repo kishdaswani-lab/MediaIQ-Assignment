@@ -350,8 +350,8 @@ describe("question-specific evidence selection", () => {
     assert.equal(failed.state, "failed");
     const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
     assert.ok(recorded);
+    assert.equal(recorded.values[13], null);
     assert.equal(recorded.values[14], null);
-    assert.equal(recorded.values[15], null);
   });
 });
 
@@ -362,7 +362,7 @@ function referenceLines(input: string): string[] {
 function assertSelectionPersisted(code: SelectionRefusalCode): void {
   const persisted = calls.find((call) => call.text.includes("refuse_mia_selection"));
   assert.ok(persisted);
-  assert.equal(persisted.values[3], code);
+  assert.equal(persisted.values[2], code);
   assert.equal(joined().includes("claim_mia_dispatch"), false);
   assert.equal(joined().includes("record_mia_attempt_outcome"), false);
   assert.equal(calls.some((call) => call.text.includes("refuse_validated_mia_question")), false);
@@ -376,7 +376,7 @@ async function dispatchQuestion(summary: EvidenceSummary, question: string): Pro
     const text = strings.join(" ");
     calls.push({ text, values: [...values] });
     if (text.includes("refuse_mia_selection")) {
-      const code = values[3];
+      const code = values[2];
       if (typeof code !== "string" || !(code in selectionRefusalMessages)) {
         throw new Error("selection refusal code was not controlled");
       }
