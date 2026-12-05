@@ -21,7 +21,7 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Live AI answer | OUTSTANDING | Local result was pending or a refusal. |
 | Process liveness check | PARTIALLY COMPLETE | `GET /api/health` returns process liveness only. It is not a database or provider check. No external uptime account is configured. |
 | Production deployment plan | PARTIALLY COMPLETE | `production-readiness.md` and `production-release-gates.md`. No deployment was performed. |
-| Database security decision package | PARTIALLY COMPLETE | Option B is implemented and was exercised through Supabase Auth and PostgREST on an isolated local stack. See `supabase-auth-integration-verification.md`. It is not applied to hosted Supabase and is not a production approval. |
+| Database security decision package | PARTIALLY COMPLETE | Option B is implemented. An isolated stack verified signed JWTs, owner isolation, and a reservation count that does not read usage rows. Browser AAL2 was not completed. See `final-security-acceptance.md`. It is not a hosted or production approval. |
 | Provider comparison | PARTIALLY COMPLETE | `provider-comparison.md`. Public facts were checked on 5 December 2026. No model was selected and no live call was made. |
 | Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
 | One-page reflection | OUTSTANDING | Not written. |

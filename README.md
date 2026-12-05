@@ -123,13 +123,13 @@ All 24 current working-tree migrations were rehearsed on fresh disposable Postgr
 
 Working-tree migration revisions must not be applied to a database that may already have applied older versions without an explicit migration or deployment decision. Schema changes for a fresh database belong in a new file under `supabase/migrations/`. Evidence is owned by the authenticated user, not by workspace membership. Workspace membership and business membership are separate.
 
-These architecture decisions remain open:
+These architecture decisions remain open, except where a later migration closed the November reservation finding:
 
 - `mediaiq_migrator` retains persistent `ADMIN` membership on roles it created.
-- `mediaiq_mia_reservation_reader` and `mediaiq_mia_reservation_counter` have `BYPASSRLS`.
+- The November baseline recorded `BYPASSRLS` on the reservation reader and counter. Later migrations remove that bypass. The counter no longer selects usage rows. The count is two integers. See `docs/submission/final-security-acceptance.md`.
 - Foundation tables have row-level security enabled and not forced.
 
-A later disposable test passed both the owner-A and owner-B scenarios. Owner A saw only owner A's eligible reservation, and the separate owner-B case returned that eligible row only to owner B. `private.list_eligible_mia_reservations` filters using the supplied `p_owner_id`. It does not independently authenticate the caller. The application session supplies the authenticated user id. The test does not approve reader `BYPASSRLS`.
+A later disposable test passed both the owner-A and owner-B scenarios. Owner A saw only owner A's eligible reservation, and the separate owner-B case returned that eligible row only to owner B. Private reservation functions still receive an owner argument. Runtime roles cannot execute those private signatures. Public wrappers pass the session identity. The November test does not approve the old reader `BYPASSRLS`.
 
 ## Production and deployment status
 

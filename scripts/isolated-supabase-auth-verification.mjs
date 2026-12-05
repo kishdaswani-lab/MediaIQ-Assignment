@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import postgres from "postgres";
 
 const envFile = process.argv[2];
-const expectedDbPort = "55422";
-const expectedApiPort = "55421";
+const expectedDbPort = "56422";
+const expectedApiPort = "56421";
+const isolatedDbContainer = "supabase_db_mediaiqm6accept";
 const protectedPorts = new Set(["54322", "54329", "54330", "54331", "54332", "54333", "54334"]);
 const results = [];
 
@@ -162,7 +163,7 @@ try {
   const names = versions.map((row) => row.version);
   record(
     "fresh migration history",
-    names.length === 26 && names.at(-1) === "20261206013000" && names.at(-2) === "20261205233000",
+    names.length === 27 && names.at(-1) === "20261206023000" && names.at(-2) === "20261206013000",
     `count=${names.length} latest=${names.at(-1) ?? "none"}`,
   );
 
@@ -288,7 +289,7 @@ try {
       'anon', 'authenticated', 'service_role', 'authenticator',
       'mediaiq_evidence_writer', 'mediaiq_evidence_owner',
       'mediaiq_mia_reservation_reader', 'mediaiq_mia_reservation_counter',
-      'mediaiq_security_writer'
+      'mediaiq_security_writer', 'postgres'
     )
     order by rolname
   `;
@@ -312,56 +313,152 @@ try {
       has_function_privilege('mediaiq_evidence_writer', 'private.insert_campaign_evidence(text, jsonb, text, text)', 'execute') as writer_private,
       has_function_privilege('authenticated', 'private.count_unreconciled_mia_usage()', 'execute') as count_authenticated,
       has_function_privilege('mediaiq_evidence_owner', 'private.count_unreconciled_mia_usage()', 'execute') as count_owner,
+      has_function_privilege('mediaiq_mia_reservation_counter', 'private.count_unreconciled_mia_usage()', 'execute') as count_counter,
       has_table_privilege('authenticated', 'private.mia_usage', 'select') as usage_select,
       has_table_privilege('authenticated', 'private.campaign_evidence', 'select') as evidence_select,
+      has_table_privilege('mediaiq_mia_reservation_counter', 'private.mia_usage', 'select') as counter_usage,
+      has_table_privilege('mediaiq_mia_reservation_counter', 'private.mia_reservation_reconciliation', 'select') as counter_reconciliation,
+      has_table_privilege('mediaiq_mia_reservation_counter', 'private.mia_hold_count', 'select') as counter_hold,
+      has_table_privilege('authenticated', 'private.mia_hold_count', 'select') as hold_authenticated,
+      has_function_privilege('authenticated', 'private.current_session_owner()', 'execute') as helper_authenticated,
+      has_function_privilege('anon', 'private.current_session_owner()', 'execute') as helper_anon,
+      has_function_privilege('mediaiq_evidence_owner', 'private.current_session_owner()', 'execute') as helper_evidence_owner,
       pg_has_role('authenticated', 'mediaiq_evidence_owner', 'member') as becomes_owner,
       pg_has_role('authenticated', 'mediaiq_mia_reservation_counter', 'member') as becomes_counter,
+      pg_has_role('authenticated', 'postgres', 'member') as becomes_postgres,
       pg_has_role('mediaiq_evidence_writer', 'mediaiq_evidence_owner', 'member') as writer_becomes_owner
   `;
   const privilege = privileges[0];
   record("retired owner-parameter function is not executable", privilege.old_authenticated === false && privilege.old_service === false, "authenticated-and-service-role");
   record("writer cannot execute private evidence insert", privilege.writer_private === false, "writer");
-  record("authenticated cannot execute the global counter", privilege.count_authenticated === false && privilege.count_owner === true, "owner-only");
+  record("authenticated cannot execute the global counter", privilege.count_authenticated === false && privilege.count_owner === true && privilege.count_counter === false, "owner-only");
   record("authenticated cannot select evidence or usage tables", privilege.usage_select === false && privilege.evidence_select === false, "direct-select");
-  record("runtime roles cannot assume owner or counter", privilege.becomes_owner === false && privilege.becomes_counter === false && privilege.writer_becomes_owner === false, "membership");
+  record(
+    "counter cannot read usage, reconciliation, or the hold table",
+    privilege.counter_usage === false && privilege.counter_reconciliation === false && privilege.counter_hold === false && privilege.hold_authenticated === false,
+    "catalog-grants",
+  );
+  record(
+    "session helper is executable only by the evidence owner",
+    privilege.helper_authenticated === false && privilege.helper_anon === false && privilege.helper_evidence_owner === true,
+    "execute-grant",
+  );
+  record(
+    "runtime roles cannot assume owner, counter, or the migration role",
+    privilege.becomes_owner === false && privilege.becomes_counter === false && privilege.writer_becomes_owner === false && privilege.becomes_postgres === false,
+    "membership",
+  );
 
-  const published = execFileSync("docker", ["port", "supabase_db_mediaiqm5auth", "5432"], { encoding: "utf8" });
-  if (!published.includes("55422")) fail("refusing a database container that is not the isolated milestone");
+  const helper = await sql`
+    select r.rolname as owner, p.prosecdef as security_definer, p.proconfig
+    from pg_proc as p
+    join pg_roles as r on r.oid = p.proowner
+    join pg_namespace as n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = 'current_session_owner'
+  `;
+  const helperConfig = Array.isArray(helper[0]?.proconfig) ? helper[0].proconfig.join(",") : "";
+  record(
+    "session helper stays owned by the migration role",
+    helper[0]?.owner === "postgres" && helper[0]?.security_definer === true && helperConfig.includes("search_path="),
+    `owner=${helper[0]?.owner ?? "missing"} definer=${helper[0]?.security_definer === true}`,
+  );
+
+  const published = execFileSync("docker", ["port", isolatedDbContainer, "5432"], { encoding: "utf8" });
+  if (!published.includes(expectedDbPort)) fail("refusing a database container that is not the isolated milestone");
+  const idOne = randomUUID();
+  const idTwo = randomUUID();
   const countSql = `
+    begin;
+    select set_config('request.jwt.claim.sub', '${sessionA.userId}', true);
+    set local role mediaiq_evidence_owner;
     insert into private.mia_usage (
       accounting_ref, owner_id, attempt_number, provider, model, outcome, billing_status
-    ) values
-      ('${randomUUID()}', '${sessionA.userId}', 1, 'test', 'test-model', 'failed', 'unknown'),
-      ('${randomUUID()}', '${sessionB.userId}', 1, 'test', 'test-model', 'processing', 'unknown');
-    select unreconciled_unknown::text || ',' || processing_usage::text
+    ) values ('${idOne}', '${sessionA.userId}', 1, 'test', 'test-model', 'failed', 'unknown');
+    select 'after-one ' || unreconciled_unknown::text || ',' || processing_usage::text
       from private.count_unreconciled_mia_usage();
+    insert into private.mia_usage (
+      accounting_ref, owner_id, attempt_number, provider, model, outcome, billing_status
+    ) values ('${idTwo}', '${sessionA.userId}', 1, 'test', 'test-model', 'processing', 'unknown');
+    select 'after-two ' || unreconciled_unknown::text || ',' || processing_usage::text
+      from private.count_unreconciled_mia_usage();
+    insert into private.mia_reservation_reconciliation (
+      accounting_ref, attempt_number, owner_id,
+      php_released, usd_released, php_spent_observed, usd_spent_observed, reason_code
+    ) values (
+      '${idOne}', 1, '${sessionA.userId}', 1, 1, 0, 0, 'owner_authorized_unknown_billing_release'
+    );
+    select 'after-reconcile ' || unreconciled_unknown::text || ',' || processing_usage::text
+      from private.count_unreconciled_mia_usage();
+    update private.mia_usage
+      set outcome = 'failed'
+      where accounting_ref = '${idTwo}';
+    select 'after-update ' || unreconciled_unknown::text || ',' || processing_usage::text
+      from private.count_unreconciled_mia_usage();
+    rollback;
+  `;
+  const denialSql = `
+    do $$
+    declare
+      seen integer;
+    begin
+      set local role mediaiq_mia_reservation_counter;
+      begin
+        select 1 into seen from private.mia_usage limit 1;
+        raise exception 'counter read usage';
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        select 1 into seen from private.mia_reservation_reconciliation limit 1;
+        raise exception 'counter read reconciliation';
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        select 1 into seen from private.mia_hold_count limit 1;
+        raise exception 'counter read hold';
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        update private.mia_hold_count set unreconciled_unknown = 0;
+        raise exception 'counter updated hold';
+      exception when insufficient_privilege then null;
+      end;
+      reset role;
+      execute 'set session authorization authenticator';
+      execute 'set role authenticated';
+      begin
+        execute 'set local role mediaiq_mia_reservation_counter';
+        raise exception 'authenticated assumed counter';
+      exception when insufficient_privilege then null;
+      end;
+      begin
+        execute 'select private.current_session_owner()';
+        raise exception 'authenticated executed helper';
+      exception when insufficient_privilege then null;
+      end;
+      execute 'reset session authorization';
+    end
+    $$;
   `;
   let countLine = "";
   let countError = "not-run";
   try {
     const output = execFileSync(
       "docker",
-      ["exec", "-i", "supabase_db_mediaiqm5auth", "psql", "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A"],
-      { input: countSql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+      ["exec", "-i", isolatedDbContainer, "psql", "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A"],
+      { input: `${denialSql}\n${countSql}`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
     );
-    countLine = output.trim().split(/\r?\n/).find((line) => /^\d+,\d+$/.test(line)) ?? "";
-  } catch {
-    countError = "command-failed";
-  }
-  try {
-    execFileSync(
-      "docker",
-      ["exec", "-i", "supabase_db_mediaiqm5auth", "psql", "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q"],
-      { input: "alter table private.mia_usage disable trigger all; delete from private.mia_usage; alter table private.mia_usage enable trigger all;", encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
-    );
-  } catch {
-    countError = countLine ? countError : "cleanup-failed";
+    countLine = output.trim().split(/\r?\n/).filter((line) => line.startsWith("after-")).join(" ");
+  } catch (error) {
+    const stderr = error.stderr ? String(error.stderr) : "";
+    const match = stderr.match(/ERROR: ([^\n]+)/);
+    countError = match ? match[1].slice(0, 180) : "command-failed";
   }
   record(
-    "global counter returns only two integers",
-    countLine === "2,1",
-    countLine ? `counts=${countLine}` : countError,
+    "hold count tracks insert, reconciliation, and update without exposing rows",
+    countLine === "after-one 1,0 after-two 2,1 after-reconcile 1,1 after-update 1,0",
+    countLine || countError,
   );
+  record("counter cannot read or change rows and authenticated cannot assume it", countError === "not-run" || Boolean(countLine), countLine ? "denied-before-count" : countError);
 
   let denied = "error";
   try {

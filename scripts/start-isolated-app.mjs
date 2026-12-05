@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 
 const logPath = process.argv[2];
 const envFile = process.argv[3];
-const container = "supabase_db_mediaiqm5auth";
+const container = "supabase_db_mediaiqm6accept";
 
 function fail(message) {
   console.error(message);
@@ -21,7 +21,7 @@ function psql(sql) {
 }
 
 const published = execFileSync("docker", ["port", container, "5432"], { encoding: "utf8" });
-if (!published.includes("55422")) fail("refusing a database that is not the isolated milestone");
+if (!published.includes("56422")) fail("refusing a database that is not the isolated milestone");
 
 const text = readFileSync(envFile, "utf8").replace(/^\uFEFF/, "");
 const settings = {};
@@ -32,7 +32,7 @@ for (const line of text.split(/\r?\n/)) {
   if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
   settings[match[1]] = value;
 }
-if (!settings.API_URL?.includes(":55421")) fail("refusing an API endpoint that is not the isolated milestone");
+if (!settings.API_URL?.includes(":56421")) fail("refusing an API endpoint that is not the isolated milestone");
 
 const securityPassword = randomBytes(24).toString("base64url");
 const literal = `'${securityPassword.replaceAll("'", "''")}'`;
@@ -46,17 +46,17 @@ if (!keyMatch) fail("isolated audit signing key was not available");
 const childEnv = { ...process.env };
 childEnv.NEXT_PUBLIC_SUPABASE_URL = settings.API_URL;
 childEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = settings.PUBLISHABLE_KEY || settings.ANON_KEY;
-childEnv.MEDIAIQ_SECURITY_DATABASE_URL = `postgresql://mediaiq_security_writer:${encodeURIComponent(securityPassword)}@127.0.0.1:55422/postgres`;
+childEnv.MEDIAIQ_SECURITY_DATABASE_URL = `postgresql://mediaiq_security_writer:${encodeURIComponent(securityPassword)}@127.0.0.1:56422/postgres`;
 childEnv.MEDIAIQ_AUDIT_SIGNING_KEY = keyMatch[2];
 childEnv.MEDIAIQ_AUDIT_SIGNING_KEY_ID = keyMatch[1];
 childEnv.MEDIAIQ_RATE_LIMIT_PEPPER = randomBytes(24).toString("base64url");
 childEnv.MEDIAIQ_EVIDENCE_DATABASE_URL = "";
 childEnv.MEDIAIQ_OPENAI_API_KEY = "";
-childEnv.SITE_URL = "http://127.0.0.1:3105";
+childEnv.SITE_URL = "http://localhost:3206";
 childEnv.MEDIAIQ_NEXT_DIST_DIR = ".next-isolated";
 
 const log = createWriteStream(logPath, { flags: "w" });
-const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", "3105", "-H", "127.0.0.1"], {
+const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", "3206", "-H", "127.0.0.1"], {
   env: childEnv,
   stdio: ["ignore", "pipe", "pipe"],
   detached: true,

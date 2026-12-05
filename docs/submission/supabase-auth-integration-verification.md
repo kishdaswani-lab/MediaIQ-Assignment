@@ -4,6 +4,8 @@ This records the isolated Supabase test for the Campaign Evidence Explainer. It 
 
 Status: TESTED ON AN ISOLATED LOCAL SUPABASE STACK. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT.
 
+Milestone 6 replaced the counter’s table-wide select with `private.mia_hold_count`. The current record is `final-security-acceptance.md`. This file remains the Milestone 5 record.
+
 The existing local MediaIQ database on port 54322 was not migrated. Hosted Supabase was not accessed. No provider call was made.
 
 ## What was verified
