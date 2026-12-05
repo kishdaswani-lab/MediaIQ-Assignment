@@ -53,7 +53,7 @@ This repository has no live URL. Vercel is the selected host in the decision reg
 
 ## GitHub Actions
 
-The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. Node.js 24 matches the type-stripping flag used by `npm test`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. A green run must be read from GitHub Actions. A valid workflow file is not itself a successful run.
+The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. Node.js 24 matches the type-stripping flag used by `npm test`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. The run for `ddbe6a5` completed successfully: [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688). Earlier runs on Node.js 20 exited before the suite started.
 
 ## Implemented walkthrough
 
@@ -75,7 +75,7 @@ A password alone does not open the workspace. Protected pages require a confirme
 
 ## Installation and local setup
 
-Node.js 20 or newer and npm are required. Docker is required for the local Supabase stack. `npm test`, `npm run lint`, `npx next typegen`, and `npx tsc --noEmit` can run without Docker or a completed `.env.local`. A live evidence and MIA walkthrough needs the local stack and server credentials.
+Node.js 24 and npm are required. `npm test` passes `--experimental-strip-types`, and the Node.js 20 runner rejected that command before any test ran. Docker is required for the local Supabase stack. `npm test`, `npm run lint`, `npx next typegen`, and `npx tsc --noEmit` can run without Docker or a completed `.env.local`. A live evidence and MIA walkthrough needs the local stack and server credentials.
 
 ```bash
 npm install

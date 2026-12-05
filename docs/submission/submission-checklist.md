@@ -13,8 +13,8 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Traceability | VERIFIED COMPLETE | `traceability.md`. |
 | Agent instructions | VERIFIED COMPLETE | `AGENTS.md`, `.cursorrules`. |
 | README for a public clone | VERIFIED COMPLETE | Repository `README.md`. |
-| GitHub Actions file runs test, lint, typecheck, and build without secrets | VERIFIED COMPLETE | `.github/workflows/ci.yml`. A green GitHub run is separate and may be UNVERIFIED until inspected. |
-| Five meaningful commits on `main` | See the milestone report | Count is verified only after publication. |
+| GitHub Actions run on Node.js 24 | VERIFIED COMPLETE | [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688) for `ddbe6a5`: test, lint, typegen, TypeScript, and build all succeeded. Earlier Node.js 20 runs failed before the suite started. |
+| Six meaningful commits on `main` | VERIFIED COMPLETE | Published through `ddbe6a5`. |
 | Live URL | OUTSTANDING | No deployment. |
 | Hosted environment variables | OUTSTANDING | Not set by this repository. |
 | Live application test | OUTSTANDING | No live URL. |
