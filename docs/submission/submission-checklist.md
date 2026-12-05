@@ -1,0 +1,28 @@
+# Submission checklist
+
+Updated for the repository publication milestone. Status labels: VERIFIED COMPLETE, PARTIALLY COMPLETE, OUTSTANDING, UNVERIFIED.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Owner decision register v1.3 unchanged | VERIFIED COMPLETE | `owner-decision-register.md` was not edited. |
+| Seven idea-validation steps documented, with missing primary research labeled | PARTIALLY COMPLETE | `idea-validation.md`. Headings exist. Interviews and re-checked market proof do not. |
+| One-page PRD | VERIFIED COMPLETE | `prd.md`. Longer text preserved in `prd-background.md`. |
+| Specification and architecture | VERIFIED COMPLETE | `spec.md`, `architecture.md`. Quality-notes gap remains disclosed. |
+| Spec revision note | VERIFIED COMPLETE | `spec.md` revision history, 21 November and 5 December 2026. |
+| Local screenshots | VERIFIED COMPLETE | `evidence/`. They are not a live deployment. |
+| Traceability | VERIFIED COMPLETE | `traceability.md`. |
+| Agent instructions | VERIFIED COMPLETE | `AGENTS.md`, `.cursorrules`. |
+| README for a public clone | VERIFIED COMPLETE | Repository `README.md`. |
+| GitHub Actions file runs test, lint, typecheck, and build without secrets | VERIFIED COMPLETE | `.github/workflows/ci.yml`. A green GitHub run is separate and may be UNVERIFIED until inspected. |
+| Five meaningful commits on `main` | See the milestone report | Count is verified only after publication. |
+| Live URL | OUTSTANDING | No deployment. |
+| Hosted environment variables | OUTSTANDING | Not set by this repository. |
+| Live application test | OUTSTANDING | No live URL. |
+| Live AI answer | OUTSTANDING | Local result was pending or a refusal. |
+| Monitoring | OUTSTANDING | Not implemented. |
+| Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
+| One-page reflection | OUTSTANDING | Not written. |
+| v2 GitHub issue | OUTSTANDING | Not created in this milestone. |
+| Production database approval | OUTSTANDING | Baseline remains not approved for production deployment. |
+
+Do not mark a row complete because a local file describes it. Deployment, live AI, the recording, the reflection, and the v2 issue stay outstanding until direct evidence exists.
