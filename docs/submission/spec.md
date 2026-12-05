@@ -14,6 +14,7 @@ This is the Monday Campaign Evidence Explainer only. The four intelligence pilla
 | --- | --- | --- |
 | 21 November 2026 | Owner decision register reached version 1.3. | This specification follows that register. Parser refinements (C11), exact decimal sums (C12), atomic deletion (D5), and the exclusion of recommendation display are included. Rate-rounding stays deferred. |
 | 5 December 2026 | Local implementation and browser demonstration were compared with this specification. The register was not changed. | Step 5 still states the approved packet, including quality notes. The current packet builder does not add a separate quality-notes block. The screen shows omission reasons. That gap is not closed here. No live provider answer, live follow-up, or deployment was demonstrated. |
+| 5 December 2026 | Production-readiness review. The register was not changed. | No product rule changed. `/api/health` reports process liveness only. Security headers were added. The evidence connection remains refused in production and preview. The quality-notes gap remains open. Database promotion remains unapproved. |
 
 Approved decisions in the register remain the authority. This history records review. It does not approve new product decisions.
 

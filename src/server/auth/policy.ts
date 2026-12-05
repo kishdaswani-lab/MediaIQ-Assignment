@@ -132,7 +132,11 @@ export function isPublicAuthPath(pathname: string): boolean {
 }
 
 export function isProtectedPath(pathname: string): boolean {
-  if (isPublicAuthPath(pathname) || pathname.startsWith("/auth/confirm/")) {
+  if (
+    pathname === "/api/health" ||
+    isPublicAuthPath(pathname) ||
+    pathname.startsWith("/auth/confirm/")
+  ) {
     return false;
   }
 

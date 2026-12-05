@@ -5,6 +5,7 @@ const evidenceRoot = `${path.sep}src${path.sep}server${path.sep}evidence${path.s
 const miaRoot = `${path.sep}src${path.sep}server${path.sep}mia${path.sep}`;
 const uiRoot = `${path.sep}src${path.sep}components${path.sep}evidence${path.sep}`;
 const reservationRoot = `${path.sep}src${path.sep}components${path.sep}reservations${path.sep}`;
+const opsRoot = `${path.sep}src${path.sep}server${path.sep}ops${path.sep}`;
 const securityWriter = `${path.sep}src${path.sep}server${path.sep}auth${path.sep}writer.ts`;
 const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..", "src");
 
@@ -27,5 +28,5 @@ function importsTestModule(parentURL) {
     return false;
   }
   const parent = fileURLToPath(parentURL);
-  return parent.includes(evidenceRoot) || parent.includes(uiRoot) || parent.includes(miaRoot) || parent.includes(reservationRoot) || parent.endsWith(securityWriter);
+  return parent.includes(evidenceRoot) || parent.includes(uiRoot) || parent.includes(miaRoot) || parent.includes(reservationRoot) || parent.includes(opsRoot) || parent.endsWith(securityWriter);
 }

@@ -24,6 +24,8 @@ The application calculates. The model does not supply displayable numbers. The m
 
 If `MEDIAIQ_OPENAI_API_KEY` is unset, do not invent an answer. The supported-question state is pending provider authorization. A refusal is not a recommendation engine.
 
+`GET /api/health` is process liveness only. Do not make it query the database, authentication, or a provider, and do not describe a 200 response as full system health. Keep the production and preview refusal of `MEDIAIQ_EVIDENCE_DATABASE_URL` until the owner approves that connection.
+
 Do not print secrets. Do not open `.env.local` to copy values into docs, commits, or logs. Do not stage it.
 
 Do not deploy. Do not call a live provider. Do not change hosted Supabase or Vercel. Do not reset or migrate the local database as part of ordinary work. Do not connect to disposable PostgreSQL ports 54329–54334. Do not rewrite applied migration files.

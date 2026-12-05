@@ -19,7 +19,8 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Hosted environment variables | OUTSTANDING | Not set by this repository. |
 | Live application test | OUTSTANDING | No live URL. |
 | Live AI answer | OUTSTANDING | Local result was pending or a refusal. |
-| Monitoring | OUTSTANDING | Not implemented. |
+| Process liveness check | PARTIALLY COMPLETE | `GET /api/health` returns process liveness only. It is not a database or provider check. No external uptime account is configured. |
+| Production deployment plan | PARTIALLY COMPLETE | `production-readiness.md`. No deployment was performed. |
 | Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
 | One-page reflection | OUTSTANDING | Not written. |
 | v2 GitHub issue | OUTSTANDING | Not created in this milestone. |

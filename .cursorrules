@@ -16,6 +16,8 @@ Evidence belongs to the authenticated user. Reads, questions, and deletes must f
 
 MIA does not receive the CSV. The server renders numbers from stored evidence. A recommendation request is refused. Do not describe a provider-pending state as an answer. Do not add a provider key, select a production model, or make a live provider call unless the owner explicitly authorizes it. The quality-notes packet gap is known. Do not claim it is fixed, and do not close it unless the owner authorizes that code change.
 
+`GET /api/health` reports process liveness only. Do not add database, authentication, or provider details to that response. Do not lift the production refusal of `MEDIAIQ_EVIDENCE_DATABASE_URL` without explicit approval.
+
 Do not read or commit `.env.local` or any secret. Do not deploy, change hosted Supabase, or change Vercel. Do not reset databases or touch disposable PostgreSQL ports 54329–54334. Do not edit applied migrations. New schema belongs in a new migration file only when the owner authorizes a database change.
 
 Run `npm test`, `npm run lint`, and `npx tsc --noEmit` after application changes. Do not claim a live deployment or a live AI answer without direct evidence.

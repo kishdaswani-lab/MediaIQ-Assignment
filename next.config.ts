@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/server/ops/security-headers";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -8,6 +9,14 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders({ vercel: process.env.VERCEL === "1" }),
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
