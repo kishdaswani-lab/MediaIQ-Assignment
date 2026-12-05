@@ -1,6 +1,6 @@
 # Production readiness
 
-**Verdict:** preparation only. This repository is not approved for production deployment.
+**Verdict:** preparation only. This repository is not approved for production deployment. The later decision package is `database-security-review.md`, `database-security-options.md`, `provider-comparison.md`, `provider-architecture.md`, and `production-release-gates.md`. Those notes do not apply a security option or select a model.
 
 This note records the 5 December 2026 review of the published Campaign Evidence Explainer. It does not change `docs/submission/owner-decision-register.md` version 1.3. It does not select a provider, apply a migration, or deploy.
 

@@ -43,4 +43,7 @@ A live provider answer, a live follow-up, hosted database operation, and deploym
 5. `traceability.md` for the evidence behind each material requirement.
 6. `local-demonstration-closeout.md` and `evidence/index.md` for the browser result.
 7. `limitations.md` before making a production or research claim.
-8. `submission-checklist.md` for the review state.
+8. `database-security-review.md` and `database-security-options.md` before a database decision.
+9. `provider-comparison.md` and `provider-architecture.md` before a provider decision.
+10. `production-release-gates.md` for what still blocks deployment.
+11. `submission-checklist.md` for the review state.

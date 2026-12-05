@@ -20,7 +20,9 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Live application test | OUTSTANDING | No live URL. |
 | Live AI answer | OUTSTANDING | Local result was pending or a refusal. |
 | Process liveness check | PARTIALLY COMPLETE | `GET /api/health` returns process liveness only. It is not a database or provider check. No external uptime account is configured. |
-| Production deployment plan | PARTIALLY COMPLETE | `production-readiness.md`. No deployment was performed. |
+| Production deployment plan | PARTIALLY COMPLETE | `production-readiness.md` and `production-release-gates.md`. No deployment was performed. |
+| Database security decision package | PARTIALLY COMPLETE | `database-security-review.md` and `database-security-options.md`. No option is approved or applied. Direct database isolation was not executed. |
+| Provider comparison | PARTIALLY COMPLETE | `provider-comparison.md`. Public facts were checked on 5 December 2026. No model was selected and no live call was made. |
 | Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
 | One-page reflection | OUTSTANDING | Not written. |
 | v2 GitHub issue | OUTSTANDING | Not created in this milestone. |

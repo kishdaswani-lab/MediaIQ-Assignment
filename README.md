@@ -135,7 +135,7 @@ A later disposable test passed both the owner-A and owner-B scenarios. Owner A s
 
 Local validation and the disposable PostgreSQL rehearsal are not production approval. Hosted Supabase permissions and deployment have not been approved or verified. This repository does not contain a completed production deployment.
 
-The application is a Next.js App Router project. It is not deployed. The executable sequence, environment-variable names, rollback, and open database findings are in [docs/submission/production-readiness.md](docs/submission/production-readiness.md).
+The application is a Next.js App Router project. It is not deployed. The executable sequence, environment-variable names, rollback, and open database findings are in [docs/submission/production-readiness.md](docs/submission/production-readiness.md). The security alternatives, provider comparison, and release gates are in [docs/submission/database-security-options.md](docs/submission/database-security-options.md), [docs/submission/provider-comparison.md](docs/submission/provider-comparison.md), and [docs/submission/production-release-gates.md](docs/submission/production-release-gates.md). None of those notes selects a model or applies a database change.
 
 `GET /api/health` returns process liveness only. It does not check the database or a model provider. Responses set `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and `X-DNS-Prefetch-Control`. `Strict-Transport-Security` is added when Vercel sets `VERCEL=1`.
 
