@@ -1,6 +1,6 @@
 # Database security options
 
-**Status:** Option B is implemented in the repository and was tested on a new isolated PostgreSQL 17 database. It is not applied to the existing local database and not applied to hosted Supabase. It is not a production approval. The comparison below is the decision record. The current design is `database-security-implementation.md`.
+**Status:** Option B is implemented and was exercised through Supabase Auth and PostgREST on isolated project `mediaiqm5auth`. It is not applied to the existing local database and not applied to hosted Supabase. It is not a production approval. The comparison below is the decision record. The integration record is `supabase-auth-integration-verification.md`.
 
 This note compares ways to close the risks in `database-security-review.md`. It does not change `docs/submission/owner-decision-register.md`. It does not enable `MEDIAIQ_EVIDENCE_DATABASE_URL` in production.
 
@@ -10,7 +10,7 @@ Adopt **Option B**, and include the migration-window control from Option A.
 
 Option B is preferred because a leaked evidence-writer URL can today pass another owner’s UUID and use the `SECURITY DEFINER` functions. Forced RLS checks a GUC that those functions set from that UUID. The database does not know which Supabase user opened the server connection.
 
-The owner approved Option B for local implementation. The application now calls public functions through the signed-in Supabase session. Those functions pass `auth.uid()` and do not take an owner id. A direct evidence-writer login no longer has `EXECUTE`. The isolated test is recorded in `database-security-implementation.md`. JWT signature checks remain the job of Supabase PostgREST and were not replayed on the existing local stack.
+The owner approved Option B for local implementation. The application calls public functions through the signed-in Supabase session. Those functions use the verified session and do not take an owner id. A direct evidence-writer login no longer has `EXECUTE`. Signed tokens, rejected tokens, and owner isolation were tested through PostgREST on an isolated Supabase stack. See `supabase-auth-integration-verification.md`. That test is not a hosted catalog review.
 
 Until that test passes, or until the owner explicitly accepts Option C’s residual risk, the production evidence connection should stay refused.
 

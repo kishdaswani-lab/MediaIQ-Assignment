@@ -77,7 +77,7 @@ Statuses:
 | Evidence functions are `SECURITY DEFINER` and filter `p_owner_id` | Evidence migration | `insert_campaign_evidence`, `read_campaign_evidence`, `delete_campaign_evidence`. They do not authenticate the caller. | IMPLEMENTED. Caller authentication is an OPEN production decision. The application passes the session user id. |
 | Foundation RLS is enabled and not forced | `docs/security/postgres-17-tested-migration-baseline-2026-11-26.md` | Baseline finding. | OPEN. Not changed by this package. |
 | Migrator retains `ADMIN` | Same baseline | Baseline finding. | OPEN. |
-| Reservation reader and counter have `BYPASSRLS` | Same baseline | Baseline finding. | OPEN. |
+| Reservation reader and counter had `BYPASSRLS` | November baseline | `20261206013000` removes it on a fresh install. | CLOSED IN THE REPOSITORY. Not applied to hosted Supabase. |
 | Production deployment | Register O1, P3, P4 | No hosted project and no live URL are claimed. | NOT DEMONSTRATED. |
 
 ## Not in this MVP

@@ -1,5 +1,9 @@
 # Database security review
 
+Current reservation and session behavior is recorded in `supabase-auth-integration-verification.md`. The table below includes the November baseline. Where a later migration changes a row, that file is the current record.
+
+This review compares the approved Campaign Evidence Explainer with the PostgreSQL roles and policies in this repository. It does not approve production.
+
 **Status:** review of the design before Option B. The implemented design is `database-security-implementation.md`. This review was not rewritten. The new migration was not applied to hosted Supabase.
 
 **Retrieved from this repository on 5 December 2026.** No hosted database was queried. No local database catalog was changed. Findings below come from migration files, SQL tests, and application source.
@@ -11,8 +15,8 @@ The production baseline sentence remains: TESTED LOCALLY ON POSTGRESQL 17.12. NO
 | # | Finding | Still true | Evidence |
 | --- | --- | --- | --- |
 | 1 | `mediaiq_migrator` retains `ADMIN` on roles it created, with `CREATEROLE` and `BYPASSRLS`. `SET` and `INHERIT` on the reservation reader are false. | Yes, as recorded by the disposable rehearsal and locked by the SQL test. The role is not created by a migration file. It is the migration identity used to apply the files. | `docs/security/postgres-17-tested-migration-baseline-2026-11-26.md`. `supabase/tests/mia_reservation_lookup.sql` expects one `postgres`-granted membership of `mediaiq_migrator` in `mediaiq_mia_reservation_reader` with `admin_option` and without `inherit_option` or `set_option`. |
-| 2 | Reservation reader and counter are `NOLOGIN` and `BYPASSRLS`. | Yes. | `supabase/migrations/20261123183000_mia_reservation_lookup.sql` creates `mediaiq_mia_reservation_reader`. `supabase/migrations/20261122233000_mia_reservation_reconciliation.sql` creates `mediaiq_mia_reservation_counter`. Both use `nologin` and `bypassrls`. |
-| 3 | Reservation lookup filters `p_owner_id` and does not authenticate the caller. | Yes. | `private.list_eligible_mia_reservations(p_owner_id uuid)` in `20261123183000_mia_reservation_lookup.sql` is `SECURITY DEFINER` with `search_path = ''`. The SQL test states that the function filters the supplied id. |
+| 2 | Reservation reader and counter are `NOLOGIN` and `BYPASSRLS`. | No. `20261206013000_reservation_count_without_bypass.sql` sets `NOBYPASSRLS`. They remain `NOLOGIN`. | The November files created them with `bypassrls`. The later migration removes it. The current test is `supabase-auth-integration-verification.md`. |
+| 3 | Reservation lookup filters `p_owner_id` and does not authenticate the caller. | The owner argument is still present and is rejected when it is not the session identity. Runtime roles cannot execute the private function. | `20261206013000` keeps the argument, compares it with the session, and moves ownership to `mediaiq_evidence_owner`. |
 | 4 | Foundation tables enable RLS and do not force it. | Yes. | `supabase/migrations/20261118020645_mediaiq_workspace_business_foundation.sql` enables RLS on `workspaces`, `workspace_members`, `industry_taxonomy`, `businesses`, and `business_members`. That file does not force RLS. |
 | 5 | Evidence, MIA, and audit tables force RLS. | Yes for the evidence table, the MIA tables created with `force row level security`, and `public.audit_events`, `private.audit_signing_key`, and the security tables in `20261119143000_security_role_separation.sql`. | `20261121231500_campaign_evidence_private.sql` forces RLS on `private.campaign_evidence`. Later MIA migrations force RLS on request, usage, approved-provider, test-budget, and reconciliation tables. |
 | 6 | Production and preview refuse the evidence connection. | Yes. | `src/server/evidence/pool.ts`, `hostedEvidenceConnectionsBlocked()`. |

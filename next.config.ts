@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./src/server/ops/security-headers";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.MEDIAIQ_NEXT_DIST_DIR || ".next",
   /* config options here */
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {

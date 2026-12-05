@@ -1,6 +1,6 @@
 # Database security implementation
 
-**Status:** implemented in this repository and tested on a new isolated PostgreSQL 17 database. Not applied to the existing local MediaIQ database. Not applied to hosted Supabase. Not approved for production.
+**Status:** implemented in this repository. Session tokens were tested through PostgREST on isolated Supabase project `mediaiqm5auth`. Not applied to the existing local MediaIQ database. Not applied to hosted Supabase. Not approved for production. The Auth and JWT record is `supabase-auth-integration-verification.md`.
 
 The owner approved Option B: database-enforced identity from a verified Supabase user JWT, temporary migration privileges, and database-enforced owner isolation. Register version 1.3 was not changed.
 
@@ -34,7 +34,7 @@ The service-role key is not used. The evidence-writer pool remains in `src/serve
 
 `authenticated` cannot assume `mediaiq_evidence_owner`. The writer cannot assume `authenticated`. The writer is not a member of another role. Migration credentials are not stored in the application environment. `mediaiq_migrator` is still not created by a migration. Runtime roles are not granted membership in it.
 
-The reader and counter keep `BYPASSRLS` because the single global hold must be counted across owners. The lookup returns a row only when the supplied id is `auth.uid()`. The public function supplies that id. Neither role can log in.
+The reader and counter no longer have `BYPASSRLS`. `20261206013000_reservation_count_without_bypass.sql` gives the counter a select policy so its two-integer function can see every usage row. The lookup is owned by `mediaiq_evidence_owner` and rejects an owner id that is not the session identity. Neither reservation role can log in.
 
 `mediaiq_evidence_owner` and the reservation reader receive `USAGE` on schema `auth` and `EXECUTE` on `auth.uid()`. They do not receive table privileges on `auth.users`.
 
@@ -62,7 +62,7 @@ The test created container `mediaiq_optionb_20261205` and volume `mediaiq_option
 
 Covered: owner A insert, read, and list; owner B cannot read, list, or delete A's row; A's delete removes A's row; B cannot read A's MIA context; the writer cannot execute the session insert, read the table, or become `authenticated`; a direct table update is denied; a private insert for a different owner than `auth.uid()` is denied; an empty user id is rejected; `authenticated` cannot log in or assume the evidence owner; the service role cannot execute the session insert; campaign evidence forces row-level security.
 
-Not covered: JWT signature or expiry. PostgREST performs that check. This database stub accepts a claim that the test sets the way PostgREST would after verification. A populated cross-owner reservation row was not seeded. The lookup function still requires `auth.uid()`. No hosted database was used.
+JWT signature, expiry, and an altered subject were rejected by PostgREST on the isolated Supabase stack. See `supabase-auth-integration-verification.md`. A cross-owner usage seed was counted as two unreconciled unknown rows and one processing row, then removed. No hosted database was used.
 
 ## Rollback
 
@@ -72,4 +72,4 @@ On a database where this migration has been applied, rollback is a new forward m
 
 `src/server/evidence/pool.ts` still refuses the writer URL when `NODE_ENV` is `production` or `VERCEL_ENV` is `production` or `preview`. A passing isolated test does not open that gate.
 
-Before a hosted migration, the owner still needs: approval to apply this file to hosted Supabase, a reviewed role and policy catalog after that apply, confirmation that PostgREST is the only path that sets the JWT claim, a decision on the retained reservation `BYPASSRLS` roles, and the existing provider, key, and deployment approvals. The quality-notes packet gap is unchanged.
+Before a hosted migration, the owner still needs: approval to apply the migration files to hosted Supabase, a reviewed hosted role catalog including `service_role`, confirmation that PostgREST is the only path that sets the user claim, and the existing provider, key, and deployment approvals. The quality-notes packet gap is unchanged. Reservation `BYPASSRLS` is removed in `20261206013000`. The counter's broad select policy remains, limited to that nologin role.

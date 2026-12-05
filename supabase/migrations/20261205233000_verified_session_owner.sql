@@ -16,9 +16,13 @@
 -- authenticated or mediaiq_evidence_writer.
 
 grant mediaiq_evidence_owner to current_user with set true, inherit false;
+grant mediaiq_mia_reservation_reader to current_user with set true, inherit false;
 
 grant usage on schema auth to mediaiq_evidence_owner, mediaiq_mia_reservation_reader;
 grant execute on function auth.uid() to mediaiq_evidence_owner, mediaiq_mia_reservation_reader;
+grant create on schema private to mediaiq_mia_reservation_reader;
+
+set role mediaiq_mia_reservation_reader;
 
 create or replace function private.list_eligible_mia_reservations(p_owner_id uuid)
 returns table (
@@ -34,7 +38,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_owner_id is null or p_owner_id is distinct from (select auth.uid()) then
+  if p_owner_id is null or p_owner_id is distinct from (select private.current_session_owner()) then
     raise exception 'reservation owner does not match the authenticated session'
       using errcode = '42501';
   end if;
@@ -52,7 +56,7 @@ begin
    and request.owner_id = usage.owner_id
   join private.mia_test_budget as budget
     on budget.singleton
-  where usage.owner_id = (select auth.uid())
+  where usage.owner_id = (select private.current_session_owner())
     and usage.attempt_number = 1
     and usage.billing_status = 'unknown'
     and usage.outcome in ('failed', 'timed_out', 'refused', 'reconciliation_required')
@@ -91,6 +95,28 @@ revoke all on function private.list_eligible_mia_reservations(uuid)
 grant execute on function private.list_eligible_mia_reservations(uuid)
   to mediaiq_evidence_owner;
 
+reset role;
+revoke create on schema private from mediaiq_mia_reservation_reader;
+revoke set option for mediaiq_mia_reservation_reader from current_user;
+
+create function private.current_session_owner()
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return auth.uid();
+end;
+$$;
+
+revoke all on function private.current_session_owner() from public;
+grant execute on function private.current_session_owner() to mediaiq_evidence_owner;
+
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+
 drop policy if exists campaign_evidence_owner_select on private.campaign_evidence;
 drop policy if exists campaign_evidence_owner_insert on private.campaign_evidence;
 drop policy if exists campaign_evidence_owner_delete on private.campaign_evidence;
@@ -109,90 +135,112 @@ create policy campaign_evidence_owner_select
   on private.campaign_evidence
   for select
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy campaign_evidence_owner_insert
   on private.campaign_evidence
   for insert
   to mediaiq_evidence_owner
-  with check (owner_id = (select auth.uid()));
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy campaign_evidence_owner_delete
   on private.campaign_evidence
   for delete
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy campaign_evidence_owner_exchange_update
   on private.campaign_evidence
   for update
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()))
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy mia_request_owner_select
   on private.mia_request
   for select
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy mia_request_owner_insert
   on private.mia_request
   for insert
   to mediaiq_evidence_owner
-  with check (owner_id = (select auth.uid()));
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy mia_request_owner_update
   on private.mia_request
   for update
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()))
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy mia_request_owner_delete
   on private.mia_request
   for delete
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy mia_usage_owner_select
   on private.mia_usage
   for select
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy mia_usage_owner_insert
   on private.mia_usage
   for insert
   to mediaiq_evidence_owner
-  with check (owner_id = (select auth.uid()));
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy mia_usage_owner_update
   on private.mia_usage
   for update
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()))
+  with check (owner_id = (select private.current_session_owner()));
 
 create policy mia_reservation_reconciliation_owner_select
   on private.mia_reservation_reconciliation
   for select
   to mediaiq_evidence_owner
-  using (owner_id = (select auth.uid()));
+  using (owner_id = (select private.current_session_owner()));
 
 create policy mia_reservation_reconciliation_owner_insert
   on private.mia_reservation_reconciliation
   for insert
   to mediaiq_evidence_owner
-  with check (owner_id = (select auth.uid()));
+  with check (owner_id = (select private.current_session_owner()));
+
+do $$
+declare
+  fn record;
+begin
+  for fn in
+    select p.oid::regprocedure::text as signature, r.rolname as owner
+    from pg_proc as p
+    join pg_namespace as n on n.oid = p.pronamespace
+    join pg_roles as r on r.oid = p.proowner
+    where n.nspname = 'private'
+      and has_function_privilege('mediaiq_evidence_writer', p.oid, 'execute')
+  loop
+    if fn.owner not in ('mediaiq_evidence_owner', session_user) then
+      raise exception 'writer can execute private function % owned by %', fn.signature, fn.owner;
+    end if;
+    execute format('set role %I', fn.owner);
+    execute format('revoke all on function %s from mediaiq_evidence_writer', fn.signature);
+  end loop;
+  execute 'set role mediaiq_evidence_owner';
+end
+$$;
+
+reset role;
 
 alter table public.workspaces force row level security;
 alter table public.workspace_members force row level security;
 alter table public.businesses force row level security;
 alter table public.business_members force row level security;
 alter table public.industry_taxonomy force row level security;
-
-revoke all on all functions in schema private from mediaiq_evidence_writer;
 
 create function public.insert_campaign_evidence(
   p_source_text text,
@@ -205,7 +253,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -233,7 +281,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -270,7 +318,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -302,7 +350,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -324,7 +372,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -352,7 +400,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -380,7 +428,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -402,7 +450,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -447,7 +495,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -497,7 +545,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -524,7 +572,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -558,7 +606,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -589,7 +637,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -619,7 +667,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  session_owner uuid := (select auth.uid());
+  session_owner uuid := (select private.current_session_owner());
 begin
   if session_owner is null then
     raise exception 'authenticated session is required' using errcode = '28000';
@@ -641,25 +689,6 @@ begin
   ) as reconciled;
 end;
 $$;
-
-grant create on schema public to mediaiq_evidence_owner;
-alter function public.insert_campaign_evidence(text, jsonb, text, text) owner to mediaiq_evidence_owner;
-alter function public.read_campaign_evidence(uuid) owner to mediaiq_evidence_owner;
-alter function public.list_campaign_evidence(integer, timestamptz, uuid) owner to mediaiq_evidence_owner;
-alter function public.delete_campaign_evidence(uuid) owner to mediaiq_evidence_owner;
-alter function public.read_mia_evidence_context(uuid) owner to mediaiq_evidence_owner;
-alter function public.open_mia_request(uuid, text, text, text, text) owner to mediaiq_evidence_owner;
-alter function public.fail_mia_request_before_dispatch(uuid, uuid) owner to mediaiq_evidence_owner;
-alter function public.claim_mia_dispatch(uuid) owner to mediaiq_evidence_owner;
-alter function public.record_mia_attempt_outcome(
-  uuid, integer, text, text, integer, integer, integer, numeric, numeric, integer, text, jsonb, text, text, text, integer, text, boolean, integer, text, boolean
-) owner to mediaiq_evidence_owner;
-alter function public.refuse_mia_selection(uuid, uuid, text) owner to mediaiq_evidence_owner;
-alter function public.refuse_validated_mia_question(uuid, uuid, text) owner to mediaiq_evidence_owner;
-alter function public.read_mia_request(uuid, uuid) owner to mediaiq_evidence_owner;
-alter function public.list_eligible_mia_reservations() owner to mediaiq_evidence_owner;
-alter function public.reconcile_unknown_reservation(uuid, text, text, text) owner to mediaiq_evidence_owner;
-revoke create on schema public from mediaiq_evidence_owner;
 
 revoke all on function public.insert_campaign_evidence(text, jsonb, text, text)
   from public, anon, service_role, mediaiq_evidence_writer;
@@ -707,6 +736,25 @@ grant execute on function public.refuse_validated_mia_question(uuid, uuid, text)
 grant execute on function public.read_mia_request(uuid, uuid) to authenticated;
 grant execute on function public.list_eligible_mia_reservations() to authenticated;
 grant execute on function public.reconcile_unknown_reservation(uuid, text, text, text) to authenticated;
+
+grant create on schema public to mediaiq_evidence_owner;
+alter function public.insert_campaign_evidence(text, jsonb, text, text) owner to mediaiq_evidence_owner;
+alter function public.read_campaign_evidence(uuid) owner to mediaiq_evidence_owner;
+alter function public.list_campaign_evidence(integer, timestamptz, uuid) owner to mediaiq_evidence_owner;
+alter function public.delete_campaign_evidence(uuid) owner to mediaiq_evidence_owner;
+alter function public.read_mia_evidence_context(uuid) owner to mediaiq_evidence_owner;
+alter function public.open_mia_request(uuid, text, text, text, text) owner to mediaiq_evidence_owner;
+alter function public.fail_mia_request_before_dispatch(uuid, uuid) owner to mediaiq_evidence_owner;
+alter function public.claim_mia_dispatch(uuid) owner to mediaiq_evidence_owner;
+alter function public.record_mia_attempt_outcome(
+  uuid, integer, text, text, integer, integer, integer, numeric, numeric, integer, text, jsonb, text, text, text, integer, text, boolean, integer, text, boolean
+) owner to mediaiq_evidence_owner;
+alter function public.refuse_mia_selection(uuid, uuid, text) owner to mediaiq_evidence_owner;
+alter function public.refuse_validated_mia_question(uuid, uuid, text) owner to mediaiq_evidence_owner;
+alter function public.read_mia_request(uuid, uuid) owner to mediaiq_evidence_owner;
+alter function public.list_eligible_mia_reservations() owner to mediaiq_evidence_owner;
+alter function public.reconcile_unknown_reservation(uuid, text, text, text) owner to mediaiq_evidence_owner;
+revoke create on schema public from mediaiq_evidence_owner;
 
 reset role;
 revoke set option for mediaiq_evidence_owner from current_user;
