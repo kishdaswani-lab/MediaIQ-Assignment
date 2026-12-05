@@ -13,8 +13,8 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Traceability | VERIFIED COMPLETE | `traceability.md`. |
 | Agent instructions | VERIFIED COMPLETE | `AGENTS.md`, `.cursorrules`. |
 | README for a public clone | VERIFIED COMPLETE | Repository `README.md`. |
-| GitHub Actions run on Node.js 24 | VERIFIED COMPLETE | [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688) for `ddbe6a5`: test, lint, typegen, TypeScript, and build all succeeded. Earlier Node.js 20 runs failed before the suite started. |
-| Six meaningful commits on `main` | VERIFIED COMPLETE | Published through `ddbe6a5`. |
+| GitHub Actions run on Node.js 24 | VERIFIED COMPLETE | [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688) for `ddbe6a5` and [CI run 47531898707](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531898707) for `d637aca`: test, lint, typegen, TypeScript, and build all succeeded. Earlier Node.js 20 runs failed before the suite started. |
+| Meaningful commits on `main` | VERIFIED COMPLETE | At least five. `git log --oneline` is the current count. |
 | Live URL | OUTSTANDING | No deployment. |
 | Hosted environment variables | OUTSTANDING | Not set by this repository. |
 | Live application test | OUTSTANDING | No live URL. |
