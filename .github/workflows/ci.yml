@@ -36,3 +36,10 @@ jobs:
 
       - name: Run TypeScript
         run: npx tsc --noEmit
+
+      - name: Build the application
+        env:
+          # Public placeholders only. They are not project credentials.
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-public-placeholder
+        run: npm run build

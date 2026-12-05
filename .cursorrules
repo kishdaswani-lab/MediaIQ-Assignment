@@ -1,0 +1,21 @@
+# Campaign Evidence Explainer
+
+Work only in this Assignment repository. The product is the MediaIQ Campaign Evidence Explainer MVP, not the full MediaIQ platform.
+
+Authority is `docs/submission/owner-decision-register.md` version 1.3. Do not edit that register. Do not invent owner approvals. The specification states approved behavior. The code may lag it. Say so when they differ.
+
+Approved scope: one campaign CSV, whole-file validation, exact decimal totals, channel and campaign totals, Guided and Advanced views of the same figures, evidence-grounded MIA questions when a provider is authorized, refusal of unsupported questions, and owner-scoped storage and deletion.
+
+Do not add recommendations, a recommendation engine, budget optimization, forecasting, external benchmarks, live marketing connectors, Excel import, the AI Media Planner, audience, commercial, or cross-media intelligence, billing, or post-Pro features.
+
+Calculations stay deterministic. Spend and revenue use exact decimals. Do not round an inexact rate. Omit a rate whose denominator is zero. Do not show an omitted rate as zero. Do not combine money across currencies.
+
+CSV rules follow the register: real `YYYY-MM-DD` dates, approved headers, UTF-8, whole-file rejection, and a user-selected currency only when the file has spend and no currency column.
+
+Evidence belongs to the authenticated user. Reads, questions, and deletes must filter by that owner. Deletion removes source text, summary, and the latest exchange together, and the screen claims success only after the database confirms it. The label is `Delete evidence`. The confirmation is `Delete this evidence permanently? This cannot be undone.` Do not change the authentication audit for deletion.
+
+MIA does not receive the CSV. The server renders numbers from stored evidence. A recommendation request is refused. Do not describe a provider-pending state as an answer. Do not add a provider key, select a production model, or make a live provider call unless the owner explicitly authorizes it. The quality-notes packet gap is known. Do not claim it is fixed, and do not close it unless the owner authorizes that code change.
+
+Do not read or commit `.env.local` or any secret. Do not deploy, change hosted Supabase, or change Vercel. Do not reset databases or touch disposable PostgreSQL ports 54329–54334. Do not edit applied migrations. New schema belongs in a new migration file only when the owner authorizes a database change.
+
+Run `npm test`, `npm run lint`, and `npx tsc --noEmit` after application changes. Do not claim a live deployment or a live AI answer without direct evidence.
