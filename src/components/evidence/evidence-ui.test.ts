@@ -161,13 +161,13 @@ describe("evidence library and detail", () => {
     assert.equal(model.currencies[0].spend, "$10.10 USD");
     assert.equal(model.currencies[1].spend, "€2.00 EUR");
     assert.equal(model.currencies[0].revenue, null);
-    assert.equal(model.currencies[1].cpc, "€2.00 EUR");
+    assert.equal(model.currencies[1].cpc, "€2 EUR");
     assert.equal(model.currencies[0].currency, "USD");
     assert.equal(model.currencies[1].currency, "EUR");
     assert.equal(rateText({ kind: "omitted", reason: "zero_denominator" }).includes("0"), false);
     assert.equal(model.channels[0].name, "Search");
     assert.equal(model.channels[0].currencies[0].spend, "$10.10 USD");
-    assert.equal(model.channels[0].ctr, "33.33%");
+    assert.equal(model.channels[0].ctr, "33.3333%");
     assert.equal(model.channels[0].ctrOmitted, false);
     const source = fs.readFileSync(path.join(evidenceRoot, "summary-view.tsx"), "utf8");
     assert.equal(source.includes("parseFloat"), false);
@@ -201,25 +201,26 @@ describe("evidence deletion", () => {
 });
 
 describe("evidence display formatting", () => {
-  it("rounds calculated rates to two decimal places and keeps omissions", () => {
-    assert.equal(formatPercentage("0.1"), "10.00%");
-    assert.equal(formatPercentage("0.125"), "12.50%");
-    assert.equal(formatPercentage("0.333333"), "33.33%");
-    assert.equal(formatPercentage("0.00004"), "0.00%");
+  it("displays exact stored amounts and rates without rounding", () => {
+    assert.equal(formatPercentage("0.1"), "10%");
+    assert.equal(formatPercentage("0.125"), "12.5%");
+    assert.equal(formatPercentage("0.333333"), "33.3333%");
+    assert.equal(formatPercentage("0.00004"), "0.004%");
+    assert.equal(formatCurrencyAmount("USD", "10.30"), "$10.30 USD");
     assert.equal(formatCurrencyAmount("USD", "25.30"), "$25.30 USD");
-    assert.equal(formatCurrencyAmount("USD", "145"), "$145.00 USD");
-    assert.equal(formatCurrencyAmount("USD", "10.125"), "$10.13 USD");
-    assert.equal(formatCurrencyAmount("PHP", "1250"), "₱1,250.00 PHP");
-    assert.equal(formatCurrencyAmount("EUR", "2"), "€2.00 EUR");
-    assert.equal(formatCurrencyAmount("GBP", "1.474"), "£1.47 GBP");
-    assert.equal(formatCurrencyRate("USD", "0.074"), "$0.07 USD");
-    assert.equal(formatCurrencyRate("USD", "1.466"), "$1.47 USD");
-    assert.equal(formatCurrencyRate("USD", "0.004"), "$0.00 USD");
-    assert.equal(formatCurrencyRate("USD", "0.005"), "$0.01 USD");
-    assert.equal(formatRoas("5"), "5.00x");
+    assert.equal(formatCurrencyAmount("USD", "145"), "$145 USD");
+    assert.equal(formatCurrencyAmount("USD", "10.125"), "$10.125 USD");
+    assert.equal(formatCurrencyAmount("PHP", "1250"), "₱1,250 PHP");
+    assert.equal(formatCurrencyAmount("EUR", "2"), "€2 EUR");
+    assert.equal(formatCurrencyAmount("GBP", "1.474"), "£1.474 GBP");
+    assert.equal(formatCurrencyRate("USD", "0.074"), "$0.074 USD");
+    assert.equal(formatCurrencyRate("USD", "1.466"), "$1.466 USD");
+    assert.equal(formatCurrencyRate("USD", "0.004"), "$0.004 USD");
+    assert.equal(formatCurrencyRate("USD", "0.005"), "$0.005 USD");
+    assert.equal(formatRoas("5"), "5x");
     assert.equal(formatRoas("6.80"), "6.80x");
-    assert.equal(formatRoas("6.796116"), "6.80x");
-    assert.equal(formatRoas("0.004"), "0.00x");
+    assert.equal(formatRoas("6.796116"), "6.796116x");
+    assert.equal(formatRoas("0.004"), "0.004x");
     assert.equal(formatCount(2700), "2,700");
 
     const stored = summary();
@@ -254,21 +255,21 @@ describe("evidence display formatting", () => {
     assert.equal(stored.currencies[0].spend, "10.10");
     assert.equal(stored.currencies[1].spend, "2.00");
     assert.equal(model.impressions, "2,700");
-    assert.equal(model.ctr, "10.00%");
+    assert.equal(model.ctr, "10%");
     assert.equal(model.ctrOmitted, false);
     assert.equal(model.currencies[0].spend, "$25.30 USD");
-    assert.equal(model.currencies[0].cpc, "$0.07 USD");
-    assert.equal(model.currencies[0].costPerConversion, "$1.47 USD");
-    assert.equal(model.currencies[0].revenuePerSpend, "6.80x");
+    assert.equal(model.currencies[0].cpc, "$0.074 USD");
+    assert.equal(model.currencies[0].costPerConversion, "$1.466 USD");
+    assert.equal(model.currencies[0].revenuePerSpend, "6.796116x");
     assert.equal(model.currencies[0].cpcOmitted, false);
     assert.equal(model.currencies[0].revenuePerSpendOmitted, false);
-    assert.equal(model.currencies[1].spend, "₱1,250.00 PHP");
-    assert.equal(model.currencies[1].cpc, "Omitted because counts are shared across currencies.");
+    assert.equal(model.currencies[1].spend, "₱1,250 PHP");
+    assert.equal(model.currencies[1].cpc, "Omitted because the rate is not an exact decimal.");
     assert.equal(model.currencies[1].cpcOmitted, true);
     assert.equal(model.currencies[1].revenuePerSpend, "Omitted because the denominator is zero.");
     assert.equal(model.currencies[1].revenuePerSpendOmitted, true);
-    assert.equal(model.currencies[2].cpc, "€2.00 EUR");
-    assert.equal(model.currencies[2].revenuePerSpend, "2.50x");
+    assert.equal(model.currencies[2].cpc, "€2 EUR");
+    assert.equal(model.currencies[2].revenuePerSpend, null);
     assert.equal(model.currencies[2].revenuePerSpendOmitted, false);
     assert.equal(model.currencies.map((item) => item.currency).join(","), "USD,PHP,EUR");
     assert.equal(model.campaigns[0].ctr, "Omitted because the denominator is zero.");
@@ -277,7 +278,7 @@ describe("evidence display formatting", () => {
 });
 
 describe("evidence display formatting", () => {
-  it("derives repeating channel rates from stored operands", () => {
+  it("shows exact stored channel rates and omits rates that are not exact", () => {
     const header = "date,campaign,channel,spend,impressions,clicks,conversions,revenue,currency";
     const body = [
       "2024-02-01,Spring,Google,32.50,1000,250,13,162.50,USD",
@@ -300,13 +301,14 @@ describe("evidence display formatting", () => {
     const google = model.channels.find((group) => group.name === "Google")?.currencies[0];
     const metaView = model.channels.find((group) => group.name === "Meta")?.currencies[0];
     assert.equal(google?.cpc, "$0.13 USD");
-    assert.equal(google?.costPerConversion, "$2.50 USD");
-    assert.equal(google?.revenuePerSpend, "5.00x");
-    assert.equal(metaView?.cpc, "$0.07 USD");
-    assert.equal(metaView?.costPerConversion, "$1.47 USD");
-    assert.equal(metaView?.revenuePerSpend, "6.80x");
+    assert.equal(google?.costPerConversion, "$2.5 USD");
+    assert.equal(google?.revenuePerSpend, "5x");
+    assert.equal(metaView?.cpc, "Omitted because the rate is not an exact decimal.");
+    assert.equal(metaView?.costPerConversion, "Omitted because the rate is not an exact decimal.");
+    assert.equal(metaView?.revenuePerSpend, "Omitted because the rate is not an exact decimal.");
     assert.equal(google?.cpcOmitted, false);
-    assert.equal(metaView?.revenuePerSpendOmitted, false);
+    assert.equal(metaView?.cpcOmitted, true);
+    assert.equal(metaView?.revenuePerSpendOmitted, true);
   });
 
   it("omits missing inputs, zero denominators, and shared multi-currency counts", () => {
@@ -332,7 +334,8 @@ describe("evidence display formatting", () => {
       const summary = calculateEvidence(countsOnly);
       const model = summaryViewModel(summary);
       assert.equal(summary.currencies[0].cpc.kind, "omitted");
-      assert.equal(model.currencies[0].cpc, "$3.37 USD");
+      assert.equal(model.currencies[0].cpc, "Omitted because the rate is not an exact decimal.");
+      assert.equal(model.currencies[0].cpcOmitted, true);
       assert.equal(model.currencies[0].costPerConversion, null);
       assert.equal(model.currencies[0].revenuePerSpend, null);
       assert.equal(model.currencies[0].revenue, null);
@@ -360,11 +363,11 @@ describe("evidence display formatting", () => {
         channel.map((money) => money.currency),
         ["EUR", "USD"],
       );
-      assert.equal(channel[0].cpc, "€2.00 EUR");
-      assert.equal(channel[0].revenuePerSpend, "2.00x");
-      assert.equal(channel[1].cpc, "Omitted because counts are shared across currencies.");
+      assert.equal(channel[0].cpc, "€2 EUR");
+      assert.equal(channel[0].revenuePerSpend, "2x");
+      assert.equal(channel[1].cpc, "Omitted because the rate is not an exact decimal.");
       assert.equal(channel[1].cpcOmitted, true);
-      assert.equal(channel[1].revenuePerSpend, "2.00x");
+      assert.equal(channel[1].revenuePerSpend, "2x");
       assert.equal(model.currencies[0].currency, "EUR");
       assert.equal(model.currencies[1].currency, "USD");
     }

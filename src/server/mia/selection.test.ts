@@ -421,7 +421,11 @@ function throwingClient(onCall: () => void): MiaProviderClient {
 function installDatabase(queue: unknown[][]): void {
   responses.push(...queue);
   replaceMiaDatabase(() => async (strings, ...values) => {
-    calls.push({ text: strings.join(" "), values: [...values] });
+    const text = strings.join(" ");
+    calls.push({ text, values: [...values] });
+    if (text.includes("read_mia_evidence_context")) {
+      return [];
+    }
     return responses.shift() ?? [];
   });
 }

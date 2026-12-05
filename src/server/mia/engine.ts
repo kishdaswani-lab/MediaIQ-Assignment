@@ -528,10 +528,10 @@ function comparableDecimal(display: string, kind: "count" | "money" | "percent" 
     kind === "count"
       ? /^(\d{1,3}(?:,\d{3})*)$/
       : kind === "percent"
-        ? /^(\d{1,3}(?:,\d{3})*\.\d{2})%$/
+        ? /^(\d{1,3}(?:,\d{3})*(?:\.\d+)?)%$/
         : kind === "ratio"
-          ? /^(\d{1,3}(?:,\d{3})*\.\d{2})x$/
-          : /^(?:\D*)(\d{1,3}(?:,\d{3})*\.\d{2}) [A-Z]{3}$/;
+          ? /^(\d{1,3}(?:,\d{3})*(?:\.\d+)?)x$/
+          : /^(?:\D*)(\d{1,3}(?:,\d{3})*(?:\.\d+)?) [A-Z]{3}$/;
   const match = pattern.exec(display);
   if (!match) {
     return null;

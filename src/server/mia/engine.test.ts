@@ -31,25 +31,32 @@ afterEach(() => {
 describe("mia evidence resolution", () => {
   it("resolves saved facts and ignores a model-supplied amount", () => {
     const summary = channelSummary();
-    const metaCpc = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Meta", unit: "USD" });
-    const resolved = resolveFact({ evidenceId, summary, reference: { ...metaCpc, amount: "999999" } as FactReference });
+    const googleCpc = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Google", unit: "USD" });
+    const resolved = resolveFact({ evidenceId, summary, reference: { ...googleCpc, amount: "999999" } as FactReference });
     assert.equal(resolved.status, "available");
     if (resolved.status === "available") {
-      assert.equal(resolved.display, "$0.07 USD");
+      assert.equal(resolved.display, "$0.13 USD");
       assert.equal(resolved.display.includes("999999"), false);
     }
+    const omitted = resolveFact({
+      evidenceId,
+      summary,
+      reference: fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Meta", unit: "USD" }),
+    });
+    assert.equal(omitted.status, "unavailable");
+    assert.equal(JSON.stringify(omitted).includes("0.07"), false);
     const answer = renderMiaAnswer({
       evidenceId,
       summary,
-      response: { facts: [{ ...metaCpc, amount: "999999", html: "<script>alert(1)</script>" }] },
+      response: { facts: [{ ...googleCpc, amount: "999999", html: "<script>alert(1)</script>" }] },
     });
     assert.equal(answer.status, "answered");
-    assert.equal(answer.sentences[0], "CPC for Meta in USD was $0.07 USD.");
+    assert.equal(answer.sentences[0], "CPC for Google in USD was $0.13 USD.");
     assert.equal(JSON.stringify(answer).includes("999999"), false);
     const document = buildMiaPanelDocument({
       evidenceId,
       summary,
-      response: { facts: [{ ...metaCpc, amount: "999999" }], comparisons: [] },
+      response: { facts: [{ ...googleCpc, amount: "999999" }], comparisons: [] },
     });
     assert.equal(document?.contextVersion, "mia-panel-1");
     assert.equal(JSON.stringify(document).includes("999999"), false);
@@ -63,7 +70,7 @@ describe("mia evidence resolution", () => {
 
   it("rejects an evidence id, metric, dimension, currency, or period that the summary does not support", () => {
     const summary = channelSummary();
-    const base = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Meta", unit: "USD" });
+    const base = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Google", unit: "USD" });
     assert.equal(resolveFact({ evidenceId, summary, reference: { ...base, evidenceId: otherId } }).status, "unavailable");
     assert.equal(
       resolveFact({
@@ -86,8 +93,8 @@ describe("mia evidence resolution", () => {
 
   it("checks comparisons against the same displayed values and drops a false one", () => {
     const summary = channelSummary();
-    const google = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Google", unit: "USD" });
-    const meta = fact(summary, { metricId: "cpc", dimension: "channel", dimensionValue: "Meta", unit: "USD" });
+    const google = fact(summary, { metricId: "spend", dimension: "channel", dimensionValue: "Google", unit: "USD" });
+    const meta = fact(summary, { metricId: "spend", dimension: "channel", dimensionValue: "Meta", unit: "USD" });
     const supported = verifyComparison({
       evidenceId,
       summary,
@@ -163,13 +170,14 @@ describe("mia evidence resolution", () => {
   it("builds a packet from the saved summary and leaves source text out", () => {
     const summary = { ...channelSummary(), sourceText: "date,campaign,SECRET-CSV" } as EvidenceSummary;
     const packet = buildEvidencePacket(evidenceId, summary);
-    const meta = packet.available.find(
-      (item) => item.status === "available" && item.reference.dimensionValue === "Meta" && item.reference.metricId === "revenue_per_spend",
+    const google = packet.available.find(
+      (item) => item.status === "available" && item.reference.dimensionValue === "Google" && item.reference.metricId === "revenue_per_spend",
     );
-    assert.equal(meta?.status, "available");
-    if (meta?.status === "available") {
-      assert.equal(meta.display, "6.80x");
+    assert.equal(google?.status, "available");
+    if (google?.status === "available") {
+      assert.equal(google.display, "5x");
     }
+    assert.equal(JSON.stringify(packet).includes("6.80"), false);
     assert.equal(JSON.stringify(packet).includes("SECRET-CSV"), false);
     assert.equal(JSON.stringify(packet).includes("sourceText"), false);
     assert.deepEqual(packet.currencyCodes, ["USD"]);

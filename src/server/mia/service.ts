@@ -11,6 +11,7 @@ import {
   MIA_TIMEOUT_MS,
   inputLimitMessage,
   miaModelRequest,
+  type ValidatedFollowUp,
   miaProviderClient,
   providerFailureCategory,
   providerRefusalMessage,
@@ -221,6 +222,15 @@ export async function openEvidenceQuestion(
   };
 }
 
+async function validatedFollowUp(ownerId: string, evidenceId: string): Promise<ValidatedFollowUp | null> {
+  const context = await readMiaContext(ownerId, evidenceId);
+  const exchange = context?.exchange;
+  if (!exchange?.question || !exchange.answer || !exchange.exchangedAt) {
+    return null;
+  }
+  return { question: exchange.question, answer: exchange.answer };
+}
+
 export async function readMiaContext(ownerId: string, evidenceId: string): Promise<MiaContext | null> {
   let rows: ContextRow[];
   try {
@@ -331,7 +341,10 @@ export async function dispatchValidatedRequest<T extends MiaRequestRecord>(
   if (!client) {
     return request;
   }
-  const body = miaModelRequest(packet, modelQuestion);
+  const followUp = request.requestType === "evidence_question"
+    ? await validatedFollowUp(ownerId, evidence.id)
+    : null;
+  const body = miaModelRequest(packet, modelQuestion, followUp);
   if (!body) {
     const failed = await failBeforeDispatch(ownerId, evidence.id, request.requestId);
     if (failed === "failed" || failed === "unchanged") {

@@ -123,8 +123,17 @@ export function miaProviderClient(): MiaProviderClient | null {
   return realClient(key);
 }
 
-export function miaModelRequest(packet: EvidencePacket, question: string | null): string | null {
-  const assessment = assessMiaInput(packet, question);
+export type ValidatedFollowUp = {
+  question: string;
+  answer: string;
+};
+
+export function miaModelRequest(
+  packet: EvidencePacket,
+  question: string | null,
+  followUp: ValidatedFollowUp | null = null,
+): string | null {
+  const assessment = assessMiaInput(packet, question, followUp);
   return assessment.withinCeiling ? assessment.request : null;
 }
 
@@ -133,12 +142,16 @@ export function miaModelRequest(packet: EvidencePacket, question: string | null)
  * least one byte. They are not a conversion rate and they are not the
  * provider's reported input-token count.
  */
-export function assessMiaInput(packet: EvidencePacket, question: string | null): MiaInputParts & {
+export function assessMiaInput(
+  packet: EvidencePacket,
+  question: string | null,
+  followUp: ValidatedFollowUp | null = null,
+): MiaInputParts & {
   withinCeiling: boolean;
   request: string;
 } {
   const evidence = evidenceText(packet);
-  const input = inputText(evidence, question);
+  const input = inputText(evidence, question, followUp);
   const request = requestBody(input);
   const instructionsInBody = encodedLength(instructions);
   const inputInBody = encodedLength(input);
@@ -186,8 +199,18 @@ function evidenceText(packet: EvidencePacket): string {
   return lines.join("\n");
 }
 
-function inputText(evidence: string, question: string | null): string {
-  return `${evidence}\nquestion\t${question === null ? "" : field(question)}`;
+function inputText(
+  evidence: string,
+  question: string | null,
+  followUp: ValidatedFollowUp | null,
+): string {
+  const lines = [evidence];
+  if (followUp) {
+    lines.push(`previous_question\t${field(followUp.question)}`);
+    lines.push(`previous_answer\t${field(followUp.answer)}`);
+  }
+  lines.push(`question\t${question === null ? "" : field(question)}`);
+  return lines.join("\n");
 }
 
 function field(value: string): string {

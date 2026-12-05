@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { calculateEvidence } from "@/server/evidence/calculate-evidence";
 import { parseCampaignCsv } from "@/server/evidence/parse-campaign-csv";
 import { CALCULATION_VERSION, PARSER_VERSION, type EvidenceSummary } from "@/server/evidence/types";
-import { buildEvidencePacket } from "./engine";
+import { buildEvidencePacket, renderMiaAnswer } from "./engine";
 import {
   MIA_INPUT_FRAMING_UNCERTAINTY,
   MIA_MAX_INPUT_TOKENS,
@@ -29,10 +29,12 @@ const evidenceId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const calls: { text: string; values: unknown[] }[] = [];
 const responses: unknown[][] = [];
+let contextRows: unknown[] = [];
 
 afterEach(() => {
   calls.length = 0;
   responses.length = 0;
+  contextRows = [];
   useMiaProviderClient(null);
   replaceMiaDatabase();
 });
@@ -518,6 +520,158 @@ async function recordUnsuccessful(
   assert.notEqual(recorded.values[3], "completed");
 }
 
+describe("MIA follow-up context", () => {
+  it("omits a previous exchange from the first question and sends only the latest one next", () => {
+    const packet = buildEvidencePacket(evidenceId, sampleSummary());
+    const first = miaModelRequest(packet, "What is Google spend?");
+    const firstInput = JSON.parse(first ?? "{}").input as string;
+    assert.equal(firstInput.includes("previous_question"), false);
+    assert.equal(firstInput.includes("previous_answer"), false);
+    assert.match(firstInput, /\nquestion\tWhat is Google spend\?$/);
+    assert.match(firstInput, /references/);
+    assert.equal(firstInput.includes("SECRET-CSV"), false);
+
+    const second = miaModelRequest(packet, "What is Google clicks?", {
+      question: "What is Google spend?",
+      answer: "Spend for Google in USD was $32.50 USD.",
+    });
+    const secondInput = JSON.parse(second ?? "{}").input as string;
+    assert.equal(secondInput.includes("Older question that must stay out"), false);
+    assert.match(secondInput, /previous_question\tWhat is Google spend\?/);
+    assert.match(secondInput, /previous_answer\tSpend for Google in USD was \$32\.50 USD\./);
+    assert.match(secondInput, /\nquestion\tWhat is Google clicks\?$/);
+    assert.equal(secondInput.split("previous_question").length, 2);
+    assert.ok(secondInput.indexOf("previous_question") < secondInput.indexOf("\nquestion\t"));
+    assert.match(secondInput, /references/);
+    assert.equal(secondInput.includes("32.50,1000,250"), false);
+  });
+
+  it("keeps server-resolved figures ahead of a previous answer", () => {
+    const summary = sampleSummary();
+    const packet = buildEvidencePacket(evidenceId, summary);
+    const body = miaModelRequest(packet, "What are Google clicks?", {
+      question: "Earlier?",
+      answer: "Clicks for Google were 999999.",
+    });
+    const reference = packet.available.find(
+      (fact) => fact.reference.metricId === "clicks" && fact.reference.dimensionValue === "Google",
+    );
+    assert.ok(reference);
+    const answer = renderMiaAnswer({
+      evidenceId,
+      summary,
+      response: { facts: [{ ...reference.reference, amount: "999999" }], comparisons: [] },
+    });
+    assert.equal(answer.status, "answered");
+    assert.equal(answer.sentences[0], "Clicks for Google was 250.");
+    assert.equal(JSON.stringify(answer).includes("999999"), false);
+    assert.equal((JSON.parse(body ?? "{}").input as string).includes("999999"), true);
+  });
+
+  it("sends the owned validated exchange and drops an incomplete or foreign one", async () => {
+    const completed = {
+      disposition: "completed" as const,
+      output: { facts: [], comparisons: [] },
+      usage: { inputTokens: 20, cachedInputTokens: 0, outputTokens: 8, otherBillableTokens: null },
+      latencyMs: 5,
+    };
+    contextRows = [{
+      id: evidenceId,
+      summary: { ...sampleSummary(), sourceText: "date,campaign,SECRET-CSV" },
+      latest_question: "What is Google spend?",
+      latest_answer: "Spend for Google in USD was $32.50 USD.",
+      latest_exchange_at: new Date("2024-03-01T00:00:00.000Z"),
+    }];
+    installDatabase([
+      [{ authorized: true, provider: "openai", model: MIA_MODEL }],
+      [],
+      [stored("completed", "Clicks for Google was 250.")],
+    ]);
+    let input = "";
+    useMiaProviderClient({
+      async respond(sent) {
+        input = JSON.parse(sent.body).input as string;
+        return completed;
+      },
+    });
+    await dispatchValidatedRequest(
+      ownerId,
+      identity({ ...sampleSummary(), sourceText: "date,campaign,SECRET-CSV" } as EvidenceSummary),
+      request(),
+      "What is the clicks for the file?",
+    );
+    const contextCall = calls.find((call) => call.text.includes("read_mia_evidence_context"));
+    assert.equal(contextCall?.values[0], ownerId);
+    assert.equal(contextCall?.values[1], evidenceId);
+    assert.match(input, /previous_question\tWhat is Google spend\?/);
+    assert.match(input, /\nquestion\tWhat is the clicks for the file\?/);
+    assert.equal(input.includes("SECRET-CSV"), false);
+    assert.equal(input.split("previous_question").length, 2);
+
+    calls.length = 0;
+    responses.length = 0;
+    input = "";
+    contextRows = [{
+      id: evidenceId,
+      summary: sampleSummary(),
+      latest_question: "Failed question?",
+      latest_answer: null,
+      latest_exchange_at: null,
+    }];
+    installDatabase([
+      [{ authorized: true, provider: "openai", model: MIA_MODEL }],
+      [],
+      [stored("completed", "Clicks for Google was 250.")],
+    ]);
+    useMiaProviderClient({
+      async respond(sent) {
+        input = JSON.parse(sent.body).input as string;
+        return completed;
+      },
+    });
+    await dispatchValidatedRequest(ownerId, identity(sampleSummary()), request(), "What is the clicks for the file?");
+    assert.equal(input.includes("previous_question"), false);
+    assert.equal(input.includes("Failed question"), false);
+
+    calls.length = 0;
+    responses.length = 0;
+    input = "";
+    contextRows = [];
+    replaceMiaDatabase(() => async (strings, ...values) => {
+      const text = strings.join(" ");
+      calls.push({ text, values: [...values] });
+      if (text.includes("read_mia_evidence_context")) {
+        if (values[0] !== ownerId) {
+          return [{
+            id: evidenceId,
+            summary: sampleSummary(),
+            latest_question: "FOREIGN-OWNER-EXCHANGE",
+            latest_answer: "Another account answer.",
+            latest_exchange_at: new Date("2024-03-01T00:00:00.000Z"),
+          }];
+        }
+        return [];
+      }
+      if (text.includes("claim_mia_dispatch")) {
+        return [{ authorized: true, provider: "openai", model: MIA_MODEL }];
+      }
+      if (text.includes("read_mia_request")) {
+        return [stored("completed", "Clicks for Google was 250.")];
+      }
+      return [];
+    });
+    useMiaProviderClient({
+      async respond(sent) {
+        input = JSON.parse(sent.body).input as string;
+        return completed;
+      },
+    });
+    await dispatchValidatedRequest(ownerId, identity(sampleSummary()), request(), "What is the clicks for the file?");
+    assert.equal(calls.find((call) => call.text.includes("read_mia_evidence_context"))?.values[0], ownerId);
+    assert.equal(input.includes("FOREIGN-OWNER-EXCHANGE"), false);
+  });
+});
+
 function recordCall(): { text: string; values: unknown[] } {
   const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
   assert.ok(recorded);
@@ -531,7 +685,11 @@ function client(respond: MiaProviderClient["respond"]): MiaProviderClient {
 function installDatabase(queue: unknown[][]): void {
   responses.push(...queue);
   replaceMiaDatabase(() => async (strings, ...values) => {
-    calls.push({ text: strings.join(" "), values: [...values] });
+    const text = strings.join(" ");
+    calls.push({ text, values: [...values] });
+    if (text.includes("read_mia_evidence_context")) {
+      return contextRows;
+    }
     return responses.shift() ?? [];
   });
 }

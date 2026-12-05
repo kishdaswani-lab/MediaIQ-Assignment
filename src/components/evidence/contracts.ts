@@ -107,9 +107,6 @@ const currencySymbols: Record<string, string> = {
 
 const exactDecimalPattern = /^(0|[1-9]\d*)(\.\d+)?$/;
 const wholeCountPattern = /^(0|[1-9]\d*)$/;
-const ZERO = BigInt(0);
-const TWO = BigInt(2);
-const TEN = BigInt(10);
 
 export function countLabel(value: number | null): string {
   return value === null ? "Not available" : formatCount(value);
@@ -255,9 +252,7 @@ export function summaryViewModel(summary: EvidenceSummary): SummaryViewModel {
     currencySource: summary.currencySource,
     parserVersion: summary.parserVersion,
     calculationVersion: summary.calculationVersion,
-    currencies: summary.currencies.map((money) =>
-      mapMoney(money, summary.clicks, summary.conversions, summary.currencies.length > 1),
-    ),
+    currencies: summary.currencies.map((money) => mapMoney(money)),
     channels: summary.channels.map(mapGroup),
     campaigns: summary.campaigns.map(mapGroup),
   };
@@ -304,33 +299,13 @@ export function detailState<T>(result: {
   return { status: "error", message: result.message ?? "The evidence request could not be completed." };
 }
 
-function mapMoney(
-  money: GroupTotals["currencies"][number],
-  clicks: string,
-  conversions: string | undefined,
-  countsAreShared: boolean,
-): MoneyView {
-  const cpc = presentOperandRate(
-    money.cpc,
-    countsAreShared ? { status: "incompatible" } : divideMoneyByCount(money.spend, clicks),
-    (value) => formatCurrencyRate(money.currency, value),
-  );
-  const costPerConversion = presentOperandRate(
+function mapMoney(money: GroupTotals["currencies"][number]): MoneyView {
+  const cpc = presentStoredRate(money.cpc, (value) => formatCurrencyRate(money.currency, value));
+  const costPerConversion = presentStoredRate(
     money.costPerConversion,
-    money.costPerConversion === undefined && conversions === undefined
-      ? { status: "absent" }
-      : countsAreShared
-        ? { status: "incompatible" }
-        : divideMoneyByCount(money.spend, conversions),
     (value) => formatCurrencyRate(money.currency, value),
   );
-  const revenuePerSpend = presentOperandRate(
-    money.revenuePerSpend,
-    money.revenuePerSpend === undefined && money.revenue === undefined
-      ? { status: "absent" }
-      : divideMoneyByMoney(money.revenue, money.spend),
-    formatRoas,
-  );
+  const revenuePerSpend = presentStoredRate(money.revenuePerSpend, formatRoas);
   return {
     currency: money.currency,
     spend: formatCurrencyAmount(money.currency, money.spend),
@@ -353,9 +328,7 @@ function mapGroup(group: GroupTotals): GroupView {
     conversions: group.conversions === undefined ? null : formatCount(group.conversions),
     ctr: ctr.text,
     ctrOmitted: ctr.omitted,
-    currencies: group.currencies.map((money) =>
-      mapMoney(money, group.clicks, group.conversions, group.currencies.length > 1),
-    ),
+    currencies: group.currencies.map((money) => mapMoney(money)),
   };
 }
 
@@ -367,100 +340,14 @@ function namedRate(
   return { ctr: presented.text, ctrOmitted: presented.omitted };
 }
 
-type DerivedRate =
-  | { status: "value"; value: string }
-  | { status: "zero" }
-  | { status: "missing" }
-  | { status: "incompatible" }
-  | { status: "absent" };
-
-function presentOperandRate(
-  stored: RateResult | undefined,
-  derived: DerivedRate,
+function presentStoredRate(
+  rate: RateResult | undefined,
   format: (value: string) => string,
 ): { text: string; omitted: boolean } | null {
-  if (derived.status === "absent") {
+  if (!rate) {
     return null;
   }
-  if (derived.status === "value") {
-    return { text: format(derived.value), omitted: false };
-  }
-  if (derived.status === "zero") {
-    return { text: "Omitted because the denominator is zero.", omitted: true };
-  }
-  if (stored?.kind === "exact") {
-    return { text: format(stored.value), omitted: false };
-  }
-  if (stored?.kind === "omitted" && stored.reason === "zero_denominator") {
-    return { text: rateText(stored), omitted: true };
-  }
-  if (derived.status === "incompatible") {
-    return { text: "Omitted because counts are shared across currencies.", omitted: true };
-  }
-  if (derived.status === "missing" || stored?.kind === "omitted") {
-    return {
-      text: stored ? rateText(stored) : "Omitted because a source value is missing.",
-      omitted: true,
-    };
-  }
-  return null;
-}
-
-function divideMoneyByCount(amount: string, count: string | undefined): DerivedRate {
-  if (count === undefined || !wholeCountPattern.test(count)) {
-    return { status: "missing" };
-  }
-  if (count === "0") {
-    return { status: "zero" };
-  }
-  const parsed = parseExactDecimal(amount);
-  if (!parsed) {
-    return { status: "missing" };
-  }
-  const value = roundedQuotient(parsed.units, BigInt(count) * TEN ** BigInt(parsed.scale), 2);
-  return value === null ? { status: "missing" } : { status: "value", value };
-}
-
-function divideMoneyByMoney(numerator: string | undefined, denominator: string | undefined): DerivedRate {
-  if (numerator === undefined || denominator === undefined) {
-    return { status: "missing" };
-  }
-  const left = parseExactDecimal(numerator);
-  const right = parseExactDecimal(denominator);
-  if (!left || !right) {
-    return { status: "missing" };
-  }
-  if (right.units === ZERO) {
-    return { status: "zero" };
-  }
-  const value = roundedQuotient(
-    left.units * TEN ** BigInt(right.scale),
-    right.units * TEN ** BigInt(left.scale),
-    2,
-  );
-  return value === null ? { status: "missing" } : { status: "value", value };
-}
-
-function parseExactDecimal(value: string): { units: bigint; scale: number } | null {
-  const parsed = splitDecimal(value);
-  if (!parsed) {
-    return null;
-  }
-  return { units: BigInt(parsed.digits), scale: parsed.scale };
-}
-
-function roundedQuotient(numerator: bigint, denominator: bigint, places: number): string | null {
-  if (denominator <= ZERO || numerator < ZERO) {
-    return null;
-  }
-  const scaled = numerator * TEN ** BigInt(places);
-  const quotient = scaled / denominator;
-  const remainder = scaled % denominator;
-  const rounded = remainder * TWO >= denominator ? quotient + BigInt(1) : quotient;
-  const digits = rounded.toString().padStart(places + 1, "0");
-  const whole = digits.slice(0, digits.length - places);
-  const fraction = digits.slice(digits.length - places);
-  return `${whole}.${fraction}`;
+  return presentRate(rate, format);
 }
 
 function presentRate(
@@ -474,10 +361,9 @@ function presentRate(
 }
 
 function formatCurrency(currency: string, amount: string): string {
-  const rendered = roundDecimal(amount, 2);
   const symbol = currencySymbol(currency);
   const prefix = symbol.length > 0 && symbol !== currency ? symbol : "";
-  return `${prefix}${rendered ?? amount} ${currency}`;
+  return `${prefix}${formatExactDecimal(amount)} ${currency}`;
 }
 
 function currencySymbol(currency: string): string {
@@ -501,46 +387,17 @@ function currencySymbol(currency: string): string {
 
 function formatFixedRatio(value: string, suffix: string): string {
   const source = suffix === "x" ? value : shiftDecimal(value, 2);
-  const rendered = source ? roundDecimal(source, 2) : null;
-  return rendered === null ? value : `${rendered}${suffix}`;
+  return `${formatExactDecimal(source ?? value)}${suffix}`;
 }
 
-function roundDecimal(value: string, places: number): string | null {
-  if (!exactDecimalPattern.test(value)) {
-    return null;
+function formatExactDecimal(amount: string): string {
+  if (!exactDecimalPattern.test(amount)) {
+    return amount;
   }
-  const [whole, fraction = ""] = value.split(".");
+  const [whole, fraction = ""] = amount.split(".");
   const normalizedWhole = whole.replace(/^0+(?=\d)/, "") || "0";
-  if (fraction.length <= places) {
-    const shown = fraction.padEnd(places, "0");
-    return places === 0 ? groupDigits(normalizedWhole) : `${groupDigits(normalizedWhole)}.${shown}`;
-  }
-  let roundedWhole = normalizedWhole;
-  let roundedFraction = fraction.slice(0, places);
-  if (fraction[places] >= "5") {
-    const incremented = addOne(`${normalizedWhole}${roundedFraction}`.replace(/^0+(?=\d)/, "") || "0");
-    if (places === 0) {
-      roundedWhole = incremented;
-      roundedFraction = "";
-    } else {
-      const padded = incremented.padStart(places + 1, "0");
-      roundedWhole = padded.slice(0, padded.length - places);
-      roundedFraction = padded.slice(padded.length - places);
-    }
-  }
-  const grouped = groupDigits(roundedWhole);
-  return places === 0 ? grouped : `${grouped}.${roundedFraction}`;
-}
-
-function addOne(digits: string): string {
-  const chars = digits.split("");
-  let carry = 1;
-  for (let index = chars.length - 1; index >= 0 && carry === 1; index -= 1) {
-    const sum = chars[index].charCodeAt(0) - 48 + carry;
-    chars[index] = String(sum % 10);
-    carry = sum >= 10 ? 1 : 0;
-  }
-  return carry === 1 ? `1${chars.join("")}` : chars.join("");
+  const grouped = groupDigits(normalizedWhole);
+  return fraction.length === 0 ? grouped : `${grouped}.${fraction}`;
 }
 
 function shiftDecimal(value: string, places: number): string | null {
