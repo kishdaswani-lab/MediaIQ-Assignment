@@ -22,7 +22,7 @@ These are not closed by the local demonstration.
 - No Vercel deployment was performed. Vercel is the selected host in register O1. That selection does not authorize deployment.
 - Vercel’s request-size limit has not been checked against the provisional 1 MiB upload cap (register C10).
 - No production provider or model is selected (P3). Provider terms and a production key are not accepted (P4). The live benchmark is not authorized (P1, P2).
-- The database baseline remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT. Option B was tested on a new isolated Supabase stack. Signed user tokens worked through PostgREST. The reservation counter no longer has `BYPASSRLS` and no longer has a table-wide select policy. The global count is two integers on `private.mia_hold_count`. Browser AAL2 was not completed on that stack. See `final-security-acceptance.md`.
+- The database baseline remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT. Option B was tested on a new isolated Supabase stack. Signed user tokens worked through PostgREST. The reservation counter no longer has `BYPASSRLS` and no longer has a table-wide select policy. The global count is two integers on `private.mia_hold_count`. Owner A completed browser AAL2 on that stack. Owner B’s browser stopped at authenticator enrollment. See `final-security-acceptance.md`.
 - `GET /api/health` is process liveness. It does not prove that the database, authentication, or a model provider is available.
 - Open security decisions, recorded in `docs/security/postgres-17-tested-migration-baseline-2026-11-26.md`, with later repository changes:
   - `mediaiq_migrator` retains `ADMIN` on roles it created.

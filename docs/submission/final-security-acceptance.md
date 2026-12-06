@@ -1,6 +1,6 @@
 # Final local security acceptance
 
-Status: TESTED ON A NEW ISOLATED LOCAL SUPABASE STACK. BROWSER AAL2 WAS NOT COMPLETED. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT.
+Status: TESTED ON A NEW ISOLATED LOCAL SUPABASE STACK. OWNER A BROWSER AAL2 COMPLETE. OWNER B BROWSER STOPPED AT AUTHENTICATOR ENROLLMENT. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT.
 
 The production sentence remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT.
 
@@ -10,7 +10,9 @@ This note records Milestone 6. It does not change `docs/submission/owner-decisio
 
 A fresh isolated Supabase project applied all 27 migration files, ending at `20261206023000_hold_count_without_row_access.sql`. PostgreSQL reported version 17.12. Two synthetic users signed up through Auth, confirmed through the isolated mailbox, and signed in. PostgREST accepted their user JWTs. Missing, malformed, wrongly signed, expired, and altered-subject tokens returned HTTP 401. A service-role bearer on the session insert returned HTTP 403. Direct table access returned HTTP 404.
 
-Owner A’s stored `owner_id` matched the authenticated user. An extra owner argument was not accepted as an identity. Owner B’s read of Owner A’s evidence returned HTTP 200 and an empty array. Owner B’s library did not list Owner A’s evidence. Owner B’s MIA context read was empty. Owner B’s delete did not remove Owner A’s row. These checks used the authenticated JWTs. They were not repeated in a second browser.
+Owner A’s stored `owner_id` matched the authenticated user. An extra owner argument was not accepted as an identity. The isolated verification script’s Owner B read of Owner A’s evidence returned HTTP 200 and an empty array. That script’s library did not list Owner A’s evidence. Its MIA context read was empty. Its delete did not remove Owner A’s row. Those checks used authenticated JWTs on the same database, for users created by the script.
+
+A later browser account, `browser.m6.owner.b@example.com`, signed in with a password on `http://127.0.0.1:3206`. Its password JWT was then used once through PostgREST. Read, library, and MIA context each returned HTTP 200 and an empty array. Delete returned HTTP 200 and an empty body. The replacement evidence row for `browser.m6.owner.a@example.com` was still present afterward. That JWT check is not an AAL2 browser library view.
 
 `npm test` passed 207 tests in 36 suites. That run is the unit and mocked application suite. It is not the isolated database run and it is not a browser run.
 
@@ -57,13 +59,21 @@ These facts are from the isolated stack only.
 
 ## Browser
 
-On `http://localhost:3206`, a new synthetic account received the check-email message. The mailbox confirmation returned HTTP 303 and the link host was the isolated API. Password login landed on authenticator enrollment. Opening `/upload` left that route and finished on enrollment. The setup key was not created and is not in the screenshots.
+On `http://localhost:3206`, `browser.m6.owner.a@example.com` received the check-email message. Mailbox confirmation returned HTTP 303 and the link host was the isolated API. Password login first landed on authenticator enrollment. After the owner verified a factor through the application screen and entered a current code, the latest session record for that account was `aal2`. Protected Overview, Upload, Performance, and an evidence page then opened for that account. The setup key is not in the screenshots.
 
-The six-digit authenticator code was not entered. AAL2, evidence upload, exact-decimal screens, Guided and Advanced agreement, the library, MIA pending and refusal, deletion, and a second browser owner were not repeated on this stack. Earlier local demonstration screenshots remain the record of those product behaviors. They were not reproduced against this migration.
+A two-row file with no currency column was saved after USD was typed into the form. Guided and Advanced showed the same calculated figures: period 2024-03-01 to 2024-03-02, 100 impressions, 5 clicks, 1 conversion, spend `$20.425 USD`, revenue `$20.250 USD`, CPC `$4.085 USD`, CPA `$20.425 USD`, and revenue per spend omitted because the rate is not exact. Search spend and revenue were `$10.125 USD`. Social spend was `$10.30 USD`, with click-through rate, CPC, and CPA omitted because the denominator is zero. A file dated `2026-02-31` was rejected with “This file was not saved” and “A date is not a real calendar date in YYYY-MM-DD form.” The evidence count stayed at one.
+
+The library listed that file before deletion. “What is the clicks for the file?” stayed pending with “This question is waiting for provider authorization.” “Which campaign should I increase the budget for?” was refused: “MIA cannot recommend a campaign or budget change from this evidence.” The application log for that run contained no `api.openai.com` request. The delete dialog used “Delete this evidence permanently? This cannot be undone.” After confirmation the library said “The evidence was deleted” and was empty. The database then had zero evidence rows and zero MIA requests for that account. The old address showed “Evidence not available. The evidence was not found.”
+
+A one-row replacement file was saved afterward so a live row existed. The library then showed period 2024-03-01 to 2024-03-01, one campaign, one channel, and USD. That replacement is not the two-row decimal proof.
+
+`browser.m6.owner.b@example.com` was created in a separate browser host, `http://127.0.0.1:3206`, so its cookies did not replace Owner A’s localhost session. Mailbox confirmation returned HTTP 303. Password login landed on authenticator enrollment. Direct navigation to Owner A’s evidence address and to `/performance` both finished on enrollment. Owner B’s browser did not reach AAL2, and it did not render Owner A’s figures. The setup key was not created. The PostgREST check in the section above is the data-layer denial for that browser account.
 
 ## Production gate
 
 `src/server/evidence/pool.ts` still refuses `MEDIAIQ_EVIDENCE_DATABASE_URL` when `NODE_ENV` is production or `VERCEL_ENV` is production or preview. No provider call was made. The quality-notes packet gap is unchanged.
+
+After the browser evidence was recorded, the isolated app listener on port 3206 was stopped. The `mediaiqm6accept` stack was stopped with `--no-backup`, and its containers, volumes, and temporary directory were removed. The existing MediaIQ stack stayed up on port 54322. The six protected PostgreSQL containers stayed exited on ports 54329–54334. The application on port 3000 was left running.
 
 ## Production migration prerequisites
 
