@@ -23,12 +23,13 @@ These are not closed by the local demonstration.
 - Vercel’s request-size limit has not been checked against the provisional 1 MiB upload cap (register C10).
 - No production provider or model is selected (P3). Provider terms and a production key are not accepted (P4). The live benchmark is not authorized (P1, P2).
 - The database baseline remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT. Option B was tested on a new isolated Supabase stack. Signed user tokens worked through PostgREST. The reservation counter no longer has `BYPASSRLS` and no longer has a table-wide select policy. The global count is two integers on `private.mia_hold_count`. Owner A completed browser AAL2 on that stack. Owner B’s browser stopped at authenticator enrollment. See `final-security-acceptance.md`.
+- A hosted migration readiness package is in `hosted-database-migration-readiness.md`. The recommendation is conditional go. It does not authorize a hosted connection. The hosted catalog, plan, and backups were not inspected.
 - `GET /api/health` is process liveness. It does not prove that the database, authentication, or a model provider is available.
 - Open security decisions, recorded in `docs/security/postgres-17-tested-migration-baseline-2026-11-26.md`, with later repository changes:
   - `mediaiq_migrator` retains `ADMIN` on roles it created.
   - The November baseline gave the reservation reader and counter `BYPASSRLS`. `20261206013000_reservation_count_without_bypass.sql` removes it. `20261206023000_hold_count_without_row_access.sql` drops the counter’s row select and keeps the count as two integers.
   - Private MIA functions can still take an owner UUID. Runtime roles cannot execute those private signatures. Public wrappers pass the session identity.
-  - Foundation row-level security is enabled and not forced. Evidence row-level security is enabled and forced.
+  - Foundation row-level security is enabled. `20261205233000_verified_session_owner.sql` also forces it on the five foundation tables. Earlier notes that said it was not forced described the history before that file. Evidence row-level security is enabled and forced.
 
 Evidence deletion did not change the authentication audit count. Register D4 says the authentication audit architecture is not modified for this MVP. A separate evidence-deletion audit event is a later consideration, not current behavior.
 

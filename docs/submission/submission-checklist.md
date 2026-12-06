@@ -26,6 +26,6 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Two-minute recording | OUTSTANDING | Screenshots are not a recording. |
 | One-page reflection | OUTSTANDING | Not written. |
 | v2 GitHub issue | OUTSTANDING | Not created in this milestone. |
-| Production database approval | OUTSTANDING | Baseline remains not approved for production deployment. |
+| Production database approval | OUTSTANDING | Baseline remains not approved for production deployment. The readiness package recommends conditional go and does not authorize the hosted push. See `hosted-database-migration-readiness.md` and `production-approval-checklist.md`. |
 
 Do not mark a row complete because a local file describes it. Deployment, live AI, the recording, the reflection, and the v2 issue stay outstanding until direct evidence exists.

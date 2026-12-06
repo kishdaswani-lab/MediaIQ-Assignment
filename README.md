@@ -39,7 +39,7 @@ MIA is implemented. A supported question is sent only when a provider client exi
 
 ## Deployment status
 
-This repository has no live URL. Vercel is the selected host in the decision register. That selection is not a deployment. Hosted environment variables are not configured by this repository. There is no production monitoring.
+This repository has no live URL. Vercel is the selected host in the decision register. That selection is not a deployment. Hosted environment variables are not configured by this repository. There is no production monitoring. The hosted database readiness package recommends conditional go and is not authorization to migrate: [hosted-database-migration-readiness.md](docs/submission/hosted-database-migration-readiness.md).
 
 ## Academic documents
 
