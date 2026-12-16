@@ -181,6 +181,8 @@ describe("mia evidence resolution", () => {
     assert.equal(JSON.stringify(packet).includes("SECRET-CSV"), false);
     assert.equal(JSON.stringify(packet).includes("sourceText"), false);
     assert.deepEqual(packet.currencyCodes, ["USD"]);
+    assert.equal(packet.qualityNotes.some((note) => note.code === "schema_scope" && note.class === "unknown"), true);
+    assert.equal(packet.qualityNotes.some((note) => note.message.includes("tracking tag was checked")), false);
   });
 });
 

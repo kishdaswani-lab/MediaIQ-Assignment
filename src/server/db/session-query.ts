@@ -15,8 +15,19 @@ const argumentNames: Record<string, readonly string[]> = {
     "p_payload_fingerprint",
     "p_question_text",
   ],
+  begin_summary_replacement: [
+    "p_evidence_id",
+    "p_idempotency_key",
+    "p_payload_fingerprint",
+  ],
   fail_mia_request_before_dispatch: ["p_evidence_id", "p_request_id"],
-  claim_mia_dispatch: ["p_request_id"],
+  authorize_experiment_dispatch: ["p_request_id"],
+  approve_harbor_experiment: [],
+  approve_bounded_summary_experiment: ["p_evidence_id"],
+  approve_bounded_question_experiment: ["p_evidence_id"],
+  approve_question_request: ["p_request_id"],
+  read_owned_question_request: ["p_evidence_id", "p_request_id"],
+  read_latest_question_attempt: ["p_evidence_id"],
   record_mia_attempt_outcome: [
     "p_accounting_ref",
     "p_attempt_number",
@@ -68,13 +79,23 @@ export function sessionQuery(): SessionQuery {
     if (scalarResults.has(name)) {
       return [{ id: data }];
     }
-    return Array.isArray(data) ? data : [];
+    return rowsFromRpcPayload(data);
   };
   return Object.assign(query, {
     json(value: unknown) {
       return value;
     },
   });
+}
+
+export function rowsFromRpcPayload(data: unknown): unknown[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (data !== null && typeof data === "object") {
+    return [data];
+  }
+  return [];
 }
 
 export function argumentsForSessionQuery(

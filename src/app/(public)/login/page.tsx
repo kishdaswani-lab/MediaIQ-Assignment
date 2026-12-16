@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { SignInForm } from "@/components/auth/credentials-form";
@@ -7,7 +8,19 @@ import { requireAuthPage } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage({
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string; next?: string }>;
+}) {
+  return (
+    <Suspense fallback={<main className="min-h-dvh bg-canvas" />}>
+      <LoginContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function LoginContent({
   searchParams,
 }: {
   searchParams: Promise<{ notice?: string; next?: string }>;

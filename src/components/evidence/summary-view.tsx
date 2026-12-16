@@ -8,16 +8,20 @@ import {
   type MoneyView,
   type SummaryViewModel,
 } from "@/components/evidence/contracts";
+import { QualityNotes } from "@/components/evidence/quality-notes";
 import type { EvidenceSummary } from "@/server/evidence/types";
 
 export function EvidenceSummaryView({ summary }: { summary: EvidenceSummary }) {
   const model = summaryViewModel(summary);
 
   return (
-    <Presentation
-      guided={<GuidedSummary model={model} />}
-      advanced={<AdvancedSummary model={model} />}
-    />
+    <div className="space-y-6">
+      <QualityNotes summary={summary} />
+      <Presentation
+        guided={<GuidedSummary model={model} />}
+        advanced={<AdvancedSummary model={model} />}
+      />
+    </div>
   );
 }
 

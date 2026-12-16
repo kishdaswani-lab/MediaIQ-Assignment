@@ -33,6 +33,16 @@ describe("reservation release confirmation", () => {
     assert.equal(releaseResolved(failed), false);
     assert.equal(releaseResolved(undefined), false);
     assert.equal(releaseDecision({ confirmed: true, pending: false, resolved: true }), "wait");
+    const unconfirmed = {
+      ok: false as const,
+      message: "The release result could not be confirmed. Refresh this page. Another release will not be sent automatically.",
+      unconfirmed: true,
+    };
+    assert.equal(releaseResolved(unconfirmed), true);
+    assert.equal(releaseDecision({ confirmed: true, pending: false, resolved: releaseResolved(unconfirmed) }), "wait");
+    assert.equal(reservationOutcomeCopy(unconfirmed), unconfirmed.message);
+    assert.equal(/sql|P0002|reconcile_unknown/i.test(unconfirmed.message), false);
+    assert.equal(reservationOutcomeCopy({ ok: false, message: "The reservation release was not completed. The reserved amount is unchanged." }).includes("The MIA request could not be completed."), false);
   });
 
   it("shows the action result and keeps an already reconciled release unchanged", () => {
@@ -67,6 +77,8 @@ describe("reservation release confirmation", () => {
     const combined = `${page}\n${view}`;
     assert.match(page, /listEligibleReservationsAction/);
     assert.equal(view.match(/await reconcileMiaReservationAction/g)?.length, 1);
+    assert.match(view, /unconfirmed/);
+    assert.match(view, /No eligible reservation is waiting for reconciliation/);
     assert.equal(view.includes("retry"), false);
     assert.match(view, /I understand this releases only these reserved amounts/);
     assert.equal(combined.includes("ownerId"), false);
@@ -75,5 +87,20 @@ describe("reservation release confirmation", () => {
     assert.equal(combined.includes("ac0c3199-a5e2-4877-898b-d4762468c007"), false);
     assert.equal(combined.includes("reconcile_unknown_reservation"), false);
     assert.equal(combined.includes("MEDIAIQ_EVIDENCE_DATABASE_URL"), false);
+  });
+
+  it("keeps a missing or cross-owner release as not-found without a permission disclosure", () => {
+    const migration = fs.readFileSync(
+      path.join(root, "supabase/migrations/20261122233000_mia_reservation_reconciliation.sql"),
+      "utf8",
+    );
+    const service = fs.readFileSync(path.join(root, "src/server/mia/service.ts"), "utf8");
+    assert.match(migration, /request\.owner_id = p_owner_id/);
+    assert.match(migration, /usage\.owner_id = p_owner_id/);
+    assert.match(migration, /raise exception 'mia usage attempt was not found' using errcode = 'P0002'/);
+    assert.match(service, /code === "P0002"/);
+    assert.match(service, /new MiaServiceError\("not_found", reservationNotFoundMessage\)/);
+    assert.equal(service.includes("permission denied"), false);
+    assert.equal(migration.includes("another owner"), false);
   });
 });

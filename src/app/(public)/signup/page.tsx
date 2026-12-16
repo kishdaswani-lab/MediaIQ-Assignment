@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { SignUpForm } from "@/components/auth/credentials-form";
@@ -7,7 +8,19 @@ import { requireAuthPage } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Create account" };
 
-export default async function SignUpPage({
+export default function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string }>;
+}) {
+  return (
+    <Suspense fallback={<main className="min-h-dvh bg-canvas" />}>
+      <SignUpContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function SignUpContent({
   searchParams,
 }: {
   searchParams: Promise<{ notice?: string }>;

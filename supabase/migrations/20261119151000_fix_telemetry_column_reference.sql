@@ -83,7 +83,9 @@ begin
 end
 $migration$;
 
-select pg_catalog.set_config('role', 'none', false);
+-- Reset the transaction-local role in a statement the migration runner recognizes,
+-- so it restores the schema owner before these revokes.
+reset role;
 
 revoke create on schema private from mediaiq_security_owner;
 revoke set option for mediaiq_security_owner from current_user;

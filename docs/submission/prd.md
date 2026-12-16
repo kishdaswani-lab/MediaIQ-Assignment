@@ -25,6 +25,7 @@ The application calculates. MIA explains from that calculation. An unsupported f
 - Exact decimal totals. Rates are omitted when the denominator is zero or the rate is not exact.
 - Guided and Advanced views of the same figures.
 - Questions grounded in the saved summary. The CSV is not sent to the model.
+- A local experiment gate: at most three provider authorizations and USD 0.01 of experiment exposure, separate from the application budget. The Harbor experiment was approved through the evidence page and is now stopped after three dispatches. It is not a production provider selection.
 - Owner deletion of the source text, summary, and latest exchange together, only after the database confirms. The control is `Delete evidence`.
 
 ## Success criteria
@@ -37,4 +38,4 @@ Live connectors, Excel, benchmarks, recommendations, the AI Media Planner, audie
 
 ## Current limits
 
-A local demonstration exists. It did not produce a live model answer or a deployment. The approved model packet includes quality notes. The current builder does not add that block.
+A local demonstration exists. The Harbor evidence page approved one experiment and received two live answers. A revenue question was refused locally. The later summary dispatch reached the 500-token ceiling, was rejected, and stopped the experiment. Milestone 40 adds a compact summary schema and synthetic validation. It did not call the provider. Quality notes are built from the saved summary and shown on the evidence page. Migrations `20261209153000` and `20261209211500` are applied on the local assignment database only. This is not a hosted deployment or a production provider selection. Milestone 42 added a separate one-dispatch approval function on the local database and used it for one new summary request. That live summary was stored and was not a useful product summary. One comparative Ask MIA request was attempted after the question migration was applied locally. It stored no HTTP response and no answer, and the record does not prove the provider never received it. Milestone 44 classifies later transport failures in application tests and does not make another provider call. Milestone 45 made one signed-in summary request on a new Harbor copy. It failed during TLS before the request was sent, stored no summary, and released the reservation. The comparative question was not sent. Milestone 43 rejects a summary that does not cover the saved channel evidence. The improved summary behavior is synthetic. The stored Milestone 42 summary remains the thin result. Milestone 46 prepares, and does not apply, a purpose-aware approval migration. It also records narrower TLS failure categories without disabling certificate checks. No provider call was made.

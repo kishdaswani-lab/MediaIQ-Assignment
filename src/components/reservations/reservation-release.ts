@@ -14,7 +14,7 @@ export type ReservationReleaseResult =
       phpSpent: string;
       usdSpent: string;
     }
-  | { ok: false; message: string };
+  | { ok: false; message: string; unconfirmed?: boolean };
 
 export function reservationReleaseReady(confirmed: boolean, pending: boolean): boolean {
   return confirmed && !pending;
@@ -32,7 +32,10 @@ export function releaseDecision(state: {
 }
 
 export function releaseResolved(result: ReservationReleaseResult | undefined): boolean {
-  return result?.ok === true;
+  if (!result) {
+    return false;
+  }
+  return result.ok === true || result.unconfirmed === true;
 }
 
 export function reservationOutcomeCopy(result: ReservationReleaseResult): string {

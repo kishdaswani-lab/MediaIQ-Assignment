@@ -1,9 +1,27 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { sessionQuery } from "@/server/db/session-query";
+import { HARBOR_EXPERIMENT_OWNER_ID } from "./harbor-experiment";
 import type { EvidenceSummary } from "@/server/evidence/types";
-import { buildEvidencePacket, buildMiaPanelDocument, classifyQuestion, renderMiaAnswer, type FactReference, type MiaRefusalCode } from "./engine";
-import { selectQuestionContext, type SelectionRefusalCode } from "./selection";
+import {
+  authoritativeComparison,
+  buildEvidencePacket,
+  classifyQuestion,
+  composeQuestionAnswer,
+  factualSubstance,
+  invalidEvidenceResponseMessage,
+  isRefusalSentence,
+  renderMiaAnswer,
+  type FactReference,
+  type MiaRefusalCode,
+} from "./engine";
+import { assessPerformanceSummary, summaryRejectionMessage } from "./summary-document";
+import {
+  ambiguousQuestionMessage,
+  selectQuestionContext,
+  unsupportedQuestionMessage,
+  type SelectionRefusalCode,
+} from "./selection";
 import {
   MIA_MAX_OUTPUT_TOKENS,
   MIA_MODEL,
@@ -15,7 +33,7 @@ import {
   miaProviderClient,
   providerFailureCategory,
   providerRefusalMessage,
-  transportFailureCategory,
+  failureCategoryForTransport,
   usageFieldsValidated,
   type ProviderResult,
   type ProviderTransport,
@@ -30,6 +48,8 @@ import {
 const unavailableMessage = "The MIA request could not be completed.";
 const reservationNotFoundMessage = "The MIA request was not found.";
 const reservationRejectedMessage = "The reservation cannot be released.";
+const reservationUnchangedMessage = "The reservation release was not completed. The reserved amount is unchanged.";
+const reservationUnconfirmedMessage = "The release result could not be confirmed. Refresh this page. Another release will not be sent automatically.";
 export const reservationReleaseReason = "owner_authorized_unknown_billing_release";
 const mismatchMessage = "This submission does not match the original request.";
 const notFoundMessage = "The evidence was not found.";
@@ -50,9 +70,9 @@ const requestStates = new Set([
 ]);
 
 export class MiaServiceError extends Error {
-  readonly kind: "unavailable" | "not_found" | "conflict" | "invalid";
+  readonly kind: "unavailable" | "not_found" | "conflict" | "invalid" | "unconfirmed";
 
-  constructor(kind: "unavailable" | "not_found" | "conflict" | "invalid", message: string) {
+  constructor(kind: "unavailable" | "not_found" | "conflict" | "invalid" | "unconfirmed", message: string) {
     super(message);
     this.name = "MiaServiceError";
     this.kind = kind;
@@ -69,6 +89,7 @@ export type MiaRequestRecord = {
   failureCategory: string | null;
   createdAt: string | null;
   completedAt: string | null;
+  replacementEligible?: boolean;
 };
 
 export type MiaQuestionRecord = MiaRequestRecord & {
@@ -228,6 +249,13 @@ async function validatedFollowUp(ownerId: string, evidenceId: string): Promise<V
   if (!exchange?.question || !exchange.answer || !exchange.exchangedAt) {
     return null;
   }
+  if (
+    isRefusalSentence(exchange.answer)
+    || exchange.answer === unsupportedQuestionMessage
+    || exchange.answer === ambiguousQuestionMessage
+  ) {
+    return null;
+  }
   return { question: exchange.question, answer: exchange.answer };
 }
 
@@ -279,7 +307,13 @@ async function openRequest(
   }
   const requestId = text(row?.request_id);
   const state = text(row?.state);
-  if (!requestId || !state || !requestStates.has(state) || (resultCode !== "created" && resultCode !== "progressed" && resultCode !== "unchanged")) {
+  const historical = resultCode === "closed" || resultCode === "closed_ineligible";
+  if (!requestId || !state || !requestStates.has(state) || (
+    resultCode !== "created"
+    && resultCode !== "progressed"
+    && resultCode !== "unchanged"
+    && !historical
+  )) {
     throw new MiaServiceError("unavailable", unavailableMessage);
   }
   const stored = await readOwnedRequest(ownerId, evidenceId, requestId);
@@ -290,12 +324,69 @@ async function openRequest(
     requestId,
     requestType,
     state: stored.state,
-    resultCode,
+    resultCode: historical ? "unchanged" : resultCode,
     availability: stored.state === "refused" ? "refused" : "awaiting_provider",
     renderedText: stored.renderedText,
     failureCategory: stored.failureCategory,
     createdAt: stored.createdAt,
     completedAt: stored.completedAt,
+    replacementEligible: resultCode === "closed",
+  };
+}
+
+export async function beginSummaryReplacement(
+  ownerId: string,
+  evidence: MiaEvidenceIdentity,
+): Promise<MiaRequestRecord> {
+  assertVersions(evidence);
+  const fingerprint = miaFingerprint({
+    parserVersion: evidence.summary.parserVersion,
+    calculationVersion: evidence.summary.calculationVersion,
+    requestType: "performance_summary",
+    evidenceId: evidence.id,
+    question: null,
+  });
+  let rows: OpenRow[];
+  try {
+    rows = (await database()`
+      select request_id, state, result_code
+      from public.begin_summary_replacement(
+        ${evidence.id}::uuid,
+        ${newMiaIdempotencyKey()},
+        ${fingerprint}
+      )
+    `) as OpenRow[];
+  } catch (error) {
+    throw publish(error);
+  }
+  const row = rows[0];
+  const resultCode = text(row?.result_code);
+  if (resultCode === "not_found" || resultCode === "owner_mismatch") {
+    throw new MiaServiceError("not_found", notFoundMessage);
+  }
+  if (resultCode === "not_eligible") {
+    throw new MiaServiceError("conflict", "A new summary attempt is not available.");
+  }
+  const requestId = text(row?.request_id);
+  const state = text(row?.state);
+  if (!requestId || !state || !requestStates.has(state) || (resultCode !== "created" && resultCode !== "attempt_open")) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  const stored = await readOwnedRequest(ownerId, evidence.id, requestId);
+  if (!stored || stored.requestType !== "performance_summary") {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  return {
+    requestId,
+    requestType: "performance_summary",
+    state: stored.state,
+    resultCode: resultCode === "created" ? "created" : "unchanged",
+    availability: stored.state === "refused" ? "refused" : "awaiting_provider",
+    renderedText: stored.renderedText,
+    failureCategory: stored.failureCategory,
+    createdAt: stored.createdAt,
+    completedAt: stored.completedAt,
+    replacementEligible: false,
   };
 }
 
@@ -374,28 +465,14 @@ export async function dispatchValidatedRequest<T extends MiaRequestRecord>(
     });
     return storedRequest(ownerId, evidence.id, request);
   }
+  let result: ProviderResult;
   try {
-    const result = await client.respond({
+    result = await client.respond({
       model: claimed.model,
       body,
       maxOutputTokens: MIA_MAX_OUTPUT_TOKENS,
       timeoutMs: MIA_TIMEOUT_MS,
     });
-    if (result.transport && result.transport.outcome !== "accepted") {
-      await recordDispatch(ownerId, evidence.id, request, {
-        outcome: result.transport.outcome === "timeout" ? "timed_out" : "failed",
-        billing: "unknown",
-        usage: emptyUsage(),
-        latencyMs: result.latencyMs,
-        renderedText: null,
-        references: null,
-        failureCategory: transportFailureCategory[result.transport.outcome],
-        question: null,
-        transport: result.transport,
-      });
-      return storedRequest(ownerId, evidence.id, request);
-    }
-    return await acceptProviderResult(ownerId, evidence, request, modelQuestion, result, allowedReferences);
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
     await recordDispatch(ownerId, evidence.id, request, {
@@ -405,9 +482,33 @@ export async function dispatchValidatedRequest<T extends MiaRequestRecord>(
       latencyMs: null,
       renderedText: null,
       references: null,
-      failureCategory: timedOut ? "timeout" : "provider_error",
+      failureCategory: timedOut ? "provider_delivery_unknown_timeout" : "provider_delivery_unknown",
       question: null,
     });
+    return storedRequest(ownerId, evidence.id, request);
+  }
+  if (result.transport && result.transport.outcome !== "accepted") {
+    await recordDispatch(ownerId, evidence.id, request, {
+      outcome: result.transport.outcome === "timeout" ? "timed_out" : "failed",
+      billing: "unknown",
+      usage: emptyUsage(),
+      latencyMs: result.latencyMs,
+      renderedText: null,
+      references: null,
+      failureCategory: failureCategoryForTransport(result.transport),
+      question: null,
+      transport: result.transport,
+    });
+    return storedRequest(ownerId, evidence.id, request);
+  }
+  try {
+    return await acceptProviderResult(ownerId, evidence, request, modelQuestion, result, allowedReferences);
+  } catch {
+    try {
+      await recordDispatch(ownerId, evidence.id, request, unstoredResult(result));
+    } catch {
+      return request;
+    }
     return storedRequest(ownerId, evidence.id, request);
   }
 }
@@ -425,7 +526,7 @@ async function acceptProviderResult<T extends MiaRequestRecord>(
     && usage.cachedInputTokens !== null
     && usage.outputTokens !== null
     && usage.otherBillableTokens === null;
-  if (result.disposition !== "completed") {
+  if (result.disposition !== "completed" && result.disposition !== "invalid") {
     await recordDispatch(ownerId, evidence.id, request, {
       outcome: result.disposition === "refused" ? "refused" : "failed",
       billing: priced ? "reported" : "unknown",
@@ -459,6 +560,24 @@ async function acceptProviderResult<T extends MiaRequestRecord>(
     });
     return storedRequest(ownerId, evidence.id, request);
   }
+  if (result.disposition === "invalid" || factualSubstance(result.output) === "invalid") {
+    await recordDispatch(ownerId, evidence.id, request, {
+      outcome: "refused",
+      billing: "reported",
+      usage,
+      latencyMs: result.latencyMs,
+      renderedText: request.requestType === "performance_summary"
+        ? summaryRejectionMessage(result.rejectionCode ?? "invalid_response_shape")
+        : invalidEvidenceResponseMessage,
+      references: null,
+      failureCategory: request.requestType === "performance_summary"
+        ? result.rejectionCode ?? "invalid_response_shape"
+        : null,
+      question: null,
+      transport: result.transport,
+    });
+    return storedRequest(ownerId, evidence.id, request);
+  }
   const answer = renderMiaAnswer({
     evidenceId: evidence.id,
     summary: evidence.summary,
@@ -467,36 +586,47 @@ async function acceptProviderResult<T extends MiaRequestRecord>(
     allowedReferences,
   });
   if (request.requestType === "performance_summary") {
-    const document = buildMiaPanelDocument({
+    const assessed = assessPerformanceSummary({
       evidenceId: evidence.id,
       summary: evidence.summary,
       response: result.output,
     });
     await recordDispatch(ownerId, evidence.id, request, {
-      outcome: document ? "completed" : "refused",
+      outcome: assessed.ok ? "completed" : "refused",
       billing: "reported",
       usage,
       latencyMs: result.latencyMs,
-      renderedText: document ? JSON.stringify(document) : answer.refusals[0]?.message ?? null,
-      references: referenceList(result.output),
-      failureCategory: null,
+      renderedText: assessed.ok ? JSON.stringify(assessed.document) : summaryRejectionMessage(assessed.code),
+      references: assessed.ok ? assessed.references : null,
+      failureCategory: assessed.ok ? null : assessed.code,
       question: null,
       transport: result.transport,
     });
     return storedRequest(ownerId, evidence.id, request);
   }
-  const rendered = answer.status === "answered"
-    ? answer.sentences.join(" ")
-    : answer.refusals[0]?.message ?? null;
+  const compared = allowedReferences?.length === 2
+    ? authoritativeComparison({
+      evidenceId: evidence.id,
+      summary: evidence.summary,
+      left: allowedReferences[0],
+      right: allowedReferences[1],
+    })
+    : null;
+  const composed = composeQuestionAnswer({
+    answer,
+    compared,
+    metricId: allowedReferences?.[0]?.metricId ?? null,
+    requireComparison: allowedReferences?.length === 2,
+  });
   await recordDispatch(ownerId, evidence.id, request, {
-    outcome: answer.status === "answered" ? "completed" : "refused",
+    outcome: composed.completed ? "completed" : "refused",
     billing: "reported",
     usage,
     latencyMs: result.latencyMs,
-    renderedText: rendered,
+    renderedText: composed.rendered,
     references: referenceList(result.output),
     failureCategory: null,
-    question: rendered ? question : null,
+    question: composed.completed ? question : null,
     transport: result.transport,
   });
   return storedRequest(ownerId, evidence.id, request);
@@ -518,6 +648,241 @@ async function failBeforeDispatch(
   return text(rows[0]?.result_code);
 }
 
+export type HarborExperimentApproval = {
+  resultCode: "approved" | "already_approved" | "owner_mismatch" | "evidence_not_found" | "invalid_experiment";
+  experimentId: string | null;
+  status: string | null;
+  dispatchCount: number | null;
+};
+
+export async function approveBoundedSummaryExperiment(
+  ownerId: string,
+  evidenceId: string,
+): Promise<HarborExperimentApproval | { resultCode: "historical_evidence"; experimentId: null; status: null; dispatchCount: null }> {
+  noteSessionOwner(ownerId);
+  const rows = (await database()`
+    select result_code, experiment_id, status, dispatch_count
+    from public.approve_bounded_summary_experiment(${evidenceId}::uuid)
+  `) as {
+    result_code?: unknown;
+    experiment_id?: unknown;
+    status?: unknown;
+    dispatch_count?: unknown;
+  }[];
+  const resultCode = text(rows[0]?.result_code);
+  if (
+    resultCode !== "approved"
+    && resultCode !== "already_approved"
+    && resultCode !== "owner_mismatch"
+    && resultCode !== "evidence_not_found"
+    && resultCode !== "invalid_experiment"
+    && resultCode !== "historical_evidence"
+  ) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  if (resultCode === "historical_evidence") {
+    return { resultCode, experimentId: null, status: null, dispatchCount: null };
+  }
+  return {
+    resultCode,
+    experimentId: text(rows[0]?.experiment_id),
+    status: text(rows[0]?.status),
+    dispatchCount: integerValue(rows[0]?.dispatch_count),
+  };
+}
+
+export type QuestionApproval = {
+  resultCode: "approved" | "already_approved" | "owner_mismatch" | "evidence_not_found" | "invalid_experiment" | "historical_evidence" | "not_found" | "not_eligible" | "consumed" | "approval_in_use";
+  experimentId: string | null;
+  status: string | null;
+  dispatchCount: number | null;
+  question: string | null;
+};
+
+export type QuestionAttemptView = {
+  requestId: string;
+  question: string;
+  state: string;
+  providerRequestId: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  actualCost: string | null;
+  dispatchCount: number | null;
+  maxDispatches: number | null;
+  maxUsd: string | null;
+  experimentStatus: string | null;
+};
+
+export async function approveQuestionRequest(
+  ownerId: string,
+  requestId: string,
+): Promise<QuestionApproval> {
+  noteSessionOwner(ownerId);
+  const rows = (await database()`
+    select result_code, experiment_id, status, dispatch_count, question_text
+    from public.approve_question_request(${requestId}::uuid)
+  `) as {
+    result_code?: unknown;
+    experiment_id?: unknown;
+    status?: unknown;
+    dispatch_count?: unknown;
+    question_text?: unknown;
+  }[];
+  const resultCode = text(rows[0]?.result_code);
+  const known = new Set([
+    "approved",
+    "already_approved",
+    "owner_mismatch",
+    "evidence_not_found",
+    "invalid_experiment",
+    "historical_evidence",
+    "not_found",
+    "not_eligible",
+    "consumed",
+    "approval_in_use",
+  ]);
+  if (!resultCode || !known.has(resultCode)) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  return {
+    resultCode: resultCode as QuestionApproval["resultCode"],
+    experimentId: text(rows[0]?.experiment_id),
+    status: text(rows[0]?.status),
+    dispatchCount: integerValue(rows[0]?.dispatch_count),
+    question: text(rows[0]?.question_text),
+  };
+}
+
+export async function readOwnedQuestionRequest(
+  ownerId: string,
+  evidenceId: string,
+  requestId: string,
+): Promise<{ requestId: string; question: string; state: string } | null> {
+  noteSessionOwner(ownerId);
+  const rows = (await database()`
+    select request_id, question_text, state
+    from public.read_owned_question_request(${evidenceId}::uuid, ${requestId}::uuid)
+  `) as { request_id?: unknown; question_text?: unknown; state?: unknown }[];
+  const question = text(rows[0]?.question_text);
+  const state = text(rows[0]?.state);
+  const id = text(rows[0]?.request_id);
+  if (!question || !state || !id) {
+    return null;
+  }
+  return { requestId: id, question, state };
+}
+
+export async function readLatestQuestionAttempt(
+  ownerId: string,
+  evidenceId: string,
+): Promise<QuestionAttemptView | null> {
+  noteSessionOwner(ownerId);
+  const rows = (await database()`
+    select request_id, question_text, state, provider_request_id, input_tokens, output_tokens,
+      actual_cost, dispatch_count, max_dispatches, max_usd, experiment_status
+    from public.read_latest_question_attempt(${evidenceId}::uuid)
+  `) as {
+    request_id?: unknown;
+    question_text?: unknown;
+    state?: unknown;
+    provider_request_id?: unknown;
+    input_tokens?: unknown;
+    output_tokens?: unknown;
+    actual_cost?: unknown;
+    dispatch_count?: unknown;
+    max_dispatches?: unknown;
+    max_usd?: unknown;
+    experiment_status?: unknown;
+  }[];
+  const requestId = text(rows[0]?.request_id);
+  const question = text(rows[0]?.question_text);
+  const state = text(rows[0]?.state);
+  if (!requestId || !question || !state) {
+    return null;
+  }
+  return {
+    requestId,
+    question,
+    state,
+    providerRequestId: text(rows[0]?.provider_request_id),
+    inputTokens: integerValue(rows[0]?.input_tokens),
+    outputTokens: integerValue(rows[0]?.output_tokens),
+    actualCost: text(rows[0]?.actual_cost),
+    dispatchCount: integerValue(rows[0]?.dispatch_count),
+    maxDispatches: integerValue(rows[0]?.max_dispatches),
+    maxUsd: text(rows[0]?.max_usd),
+    experimentStatus: text(rows[0]?.experiment_status),
+  };
+}
+
+export async function approveBoundedQuestionExperiment(
+  ownerId: string,
+  evidenceId: string,
+): Promise<HarborExperimentApproval | { resultCode: "historical_evidence"; experimentId: null; status: null; dispatchCount: null }> {
+  noteSessionOwner(ownerId);
+  const rows = (await database()`
+    select result_code, experiment_id, status, dispatch_count
+    from public.approve_bounded_question_experiment(${evidenceId}::uuid)
+  `) as {
+    result_code?: unknown;
+    experiment_id?: unknown;
+    status?: unknown;
+    dispatch_count?: unknown;
+  }[];
+  const resultCode = text(rows[0]?.result_code);
+  if (
+    resultCode !== "approved"
+    && resultCode !== "already_approved"
+    && resultCode !== "owner_mismatch"
+    && resultCode !== "evidence_not_found"
+    && resultCode !== "invalid_experiment"
+    && resultCode !== "historical_evidence"
+  ) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  if (resultCode === "historical_evidence") {
+    return { resultCode, experimentId: null, status: null, dispatchCount: null };
+  }
+  return {
+    resultCode,
+    experimentId: text(rows[0]?.experiment_id),
+    status: text(rows[0]?.status),
+    dispatchCount: integerValue(rows[0]?.dispatch_count),
+  };
+}
+
+export async function approveHarborExperiment(ownerId: string): Promise<HarborExperimentApproval> {
+  noteSessionOwner(ownerId);
+  if (ownerId !== HARBOR_EXPERIMENT_OWNER_ID) {
+    return { resultCode: "owner_mismatch", experimentId: null, status: null, dispatchCount: null };
+  }
+  const rows = (await database()`
+    select result_code, experiment_id, status, dispatch_count
+    from public.approve_harbor_experiment()
+  `) as {
+    result_code?: unknown;
+    experiment_id?: unknown;
+    status?: unknown;
+    dispatch_count?: unknown;
+  }[];
+  const resultCode = text(rows[0]?.result_code);
+  if (
+    resultCode !== "approved"
+    && resultCode !== "already_approved"
+    && resultCode !== "owner_mismatch"
+    && resultCode !== "evidence_not_found"
+    && resultCode !== "invalid_experiment"
+  ) {
+    throw new MiaServiceError("unavailable", unavailableMessage);
+  }
+  return {
+    resultCode,
+    experimentId: text(rows[0]?.experiment_id),
+    status: text(rows[0]?.status),
+    dispatchCount: integerValue(rows[0]?.dispatch_count),
+  };
+}
+
 async function claimDispatch(ownerId: string, requestId: string): Promise<{
   authorized: boolean;
   provider: string | null;
@@ -526,7 +891,7 @@ async function claimDispatch(ownerId: string, requestId: string): Promise<{
   noteSessionOwner(ownerId);
   const rows = (await database()`
     select authorized, provider, model
-    from public.claim_mia_dispatch(${requestId}::uuid)
+    from public.authorize_experiment_dispatch(${requestId}::uuid)
   `) as { authorized?: unknown; provider?: unknown; model?: unknown }[];
   return {
     authorized: rows[0]?.authorized === true,
@@ -570,7 +935,7 @@ async function recordDispatch(
       ${input.billing === "reported" ? 0 : null}::numeric,
       ${input.latencyMs}::integer,
       ${input.renderedText},
-      ${input.references === null ? null : JSON.stringify(input.references)}::jsonb,
+      ${validatedReferences(input.references)},
       ${input.failureCategory},
       ${exchangeQuestion},
       ${exchangeAnswer},
@@ -601,6 +966,34 @@ async function storedRequest<T extends MiaRequestRecord>(
     failureCategory: stored.failureCategory,
     completedAt: stored.completedAt,
   };
+}
+
+export function unstoredResult(result: ProviderResult): {
+  outcome: "failed";
+  billing: "reported" | "unknown";
+  usage: ProviderResult["usage"];
+  latencyMs: number | null;
+  renderedText: null;
+  references: null;
+  failureCategory: "result_not_stored";
+  question: null;
+  transport?: ProviderResult["transport"];
+} {
+  return {
+    outcome: "failed",
+    billing: usageFieldsValidated(result.usage) ? "reported" : "unknown",
+    usage: result.usage,
+    latencyMs: result.latencyMs,
+    renderedText: null,
+    references: null,
+    failureCategory: "result_not_stored",
+    question: null,
+    transport: result.transport,
+  };
+}
+
+export function validatedReferences(references: unknown[] | null): unknown[] | null {
+  return references;
 }
 
 function emptyUsage(): ProviderResult["usage"] {
@@ -886,6 +1279,30 @@ export async function listEligibleUnknownReservations(ownerId: string): Promise<
   });
 }
 
+export function interpretReservationRelease(row: unknown): ReservationReconciliation | null {
+  if (row === null || typeof row !== "object" || Array.isArray(row)) {
+    return null;
+  }
+  const record = row as Record<string, unknown>;
+  if (record.reconciled !== true || typeof record.already_recorded !== "boolean") {
+    return null;
+  }
+  const phpReserved = reservationBalanceText(record.php_reserved);
+  const usdReserved = reservationBalanceText(record.usd_reserved);
+  const phpSpent = reservationBalanceText(record.php_spent);
+  const usdSpent = reservationBalanceText(record.usd_spent);
+  if (phpReserved === null || usdReserved === null || phpSpent === null || usdSpent === null) {
+    return null;
+  }
+  return {
+    alreadyRecorded: record.already_recorded,
+    phpReserved,
+    usdReserved,
+    phpSpent,
+    usdSpent,
+  };
+}
+
 export async function reconcileUnknownReservation(
   ownerId: string,
   requestId: string,
@@ -893,16 +1310,10 @@ export async function reconcileUnknownReservation(
   usdAmount: string,
 ): Promise<ReservationReconciliation> {
   noteSessionOwner(ownerId);
-  let rows: {
-    reconciled?: unknown;
-    already_recorded?: unknown;
-    php_reserved?: unknown;
-    usd_reserved?: unknown;
-    php_spent?: unknown;
-    usd_spent?: unknown;
-  }[];
+  let rows: unknown;
+  let outcomeUnknown = false;
   try {
-    rows = (await database()`
+    rows = await database()`
       select reconciled, already_recorded, php_reserved, usd_reserved, php_spent, usd_spent
       from public.reconcile_unknown_reservation(
         ${requestId}::uuid,
@@ -910,25 +1321,51 @@ export async function reconcileUnknownReservation(
         ${usdAmount},
         ${reservationReleaseReason}
       )
-    `) as typeof rows;
+    `;
   } catch (error) {
-    throw reconcileFailure(error);
+    if (isReservationRejection(error)) {
+      throw reconcileFailure(error);
+    }
+    outcomeUnknown = true;
   }
-  const row = rows[0];
-  const phpReserved = decimalText(row?.php_reserved);
-  const usdReserved = decimalText(row?.usd_reserved);
-  const phpSpent = decimalText(row?.php_spent);
-  const usdSpent = decimalText(row?.usd_spent);
-  if (row?.reconciled !== true || !phpReserved || !usdReserved || !phpSpent || !usdSpent) {
-    throw new MiaServiceError("unavailable", unavailableMessage);
+  const interpreted = outcomeUnknown ? null : interpretReservationRelease(oneReleaseRow(rows));
+  if (interpreted) {
+    return interpreted;
   }
-  return {
-    alreadyRecorded: row.already_recorded === true,
-    phpReserved,
-    usdReserved,
-    phpSpent,
-    usdSpent,
-  };
+  throw await releaseReadback(ownerId, requestId);
+}
+
+function oneReleaseRow(rows: unknown): unknown {
+  return Array.isArray(rows) && rows.length === 1 ? rows[0] : undefined;
+}
+
+function isReservationRejection(error: unknown): boolean {
+  const code = postgresCode(error);
+  return code === "P0002" || code === "22023" || code === "23514" || code === "42501" || code === "28000";
+}
+
+function postgresCode(error: unknown): string {
+  if (error instanceof MiaServiceError) {
+    return "";
+  }
+  return error && typeof error === "object" && "code" in error && typeof error.code === "string"
+    ? error.code
+    : "";
+}
+
+async function releaseReadback(ownerId: string, requestId: string): Promise<Error> {
+  try {
+    const eligible = await listEligibleUnknownReservations(ownerId);
+    const stillHeld = eligible.some((row) => row.requestId === requestId.toLowerCase());
+    if (stillHeld) {
+      return new MiaServiceError("invalid", reservationUnchangedMessage);
+    }
+  } catch (error) {
+    if (error instanceof MiaServiceError && (error.kind === "invalid" || error.kind === "unconfirmed")) {
+      return error;
+    }
+  }
+  return new MiaServiceError("unconfirmed", reservationUnconfirmedMessage);
 }
 
 function reconcileFailure(error: unknown): Error {
@@ -947,8 +1384,31 @@ function reconcileFailure(error: unknown): Error {
   return new MiaServiceError("unavailable", unavailableMessage);
 }
 
+const decimalPattern = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+
 function decimalText(value: unknown): string | null {
-  return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) ? value : null;
+  return typeof value === "string" && decimalPattern.test(value) ? value : null;
+}
+
+function reservationBalanceText(value: unknown): string | null {
+  if (typeof value === "string") {
+    return decimalPattern.test(value) ? canonicalDecimalText(value) : null;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || Object.is(value, -0)) {
+    return null;
+  }
+  if (Object.is(value, 0)) {
+    return "0";
+  }
+  const rendered = Number.isSafeInteger(value) ? String(value) : value.toString();
+  if (!decimalPattern.test(rendered) || Number(rendered) !== value) {
+    return null;
+  }
+  return canonicalDecimalText(rendered);
+}
+
+export function sameDecimalAmount(left: string, right: string): boolean {
+  return canonicalDecimalText(left) === canonicalDecimalText(right);
 }
 
 export function canonicalDecimalText(value: string): string {
@@ -977,6 +1437,16 @@ function publish(error: unknown): Error {
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function integerValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isInteger(value)) {
+    return value;
+  }
+  if (typeof value === "string" && /^(0|[1-9]\d*)$/.test(value)) {
+    return Number(value);
+  }
+  return null;
 }
 
 function nullableText(value: unknown): string | null {

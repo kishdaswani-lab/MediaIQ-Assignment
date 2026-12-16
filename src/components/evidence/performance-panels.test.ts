@@ -18,6 +18,7 @@ import {
   panelInsights,
   panelLayoutClass,
   presentSummary,
+  summaryReplacementControl,
   questionRequestInput,
   questionStatus,
   selectSuggestedQuestion,
@@ -112,7 +113,8 @@ describe("performance panels", () => {
     const failed = presentSummary({ ...request, state: "failed", failureCategory: "provider_rejected" }, null, panels.map((panel) => panel.id));
     assert.equal(failed.kind, "failed");
     if (failed.kind === "failed") {
-      assert.equal(failed.message, "provider_rejected");
+      assert.equal(failed.message, "The provider did not accept the request. No evidence answer was saved.");
+      assert.equal(failed.message.includes("provider_rejected"), false);
     }
     assert.equal(overview.body.includes("best"), false);
   });
@@ -183,7 +185,7 @@ describe("performance panels", () => {
       settled: true,
       state: "failed",
       renderedText: null,
-      failureCategory: "This evidence is too large to send within the 3,000-token input limit.",
+      failureCategory: "This evidence is too large to send. The input check is a 3,000-byte UTF-8 limit plus a 256-byte allowance, not an exact model-token count.",
     });
     assert.equal(recoverUnsettledSubmission(terminal), null);
     assert.deepEqual(recoverTerminalResult(terminal), {
@@ -191,7 +193,7 @@ describe("performance panels", () => {
       text: "What is Search spend?",
       state: "failed",
       renderedText: null,
-      failureCategory: "This evidence is too large to send within the 3,000-token input limit.",
+      failureCategory: "This evidence is too large to send. The input check is a 3,000-byte UTF-8 limit plus a 256-byte allowance, not an exact model-token count.",
     });
 
     const input = questionRequestInput(
@@ -227,6 +229,7 @@ describe("performance panels", () => {
     assert.equal(page.includes("askMiaQuestionAction"), false);
     assert.equal(view.includes("askMiaQuestionAction"), true);
     assert.equal(view.includes("claim_mia_dispatch"), false);
+    assert.equal(view.includes("authorize_experiment_dispatch"), false);
     assert.equal(view.includes("calculateEvidence"), false);
     assert.equal(view.includes("htmlFor"), true);
     assert.equal(view.includes("aria-label"), true);
@@ -253,15 +256,30 @@ describe("performance panels", () => {
     assert.equal(completed.tone, "completed");
     assert.equal(completed.message, "Clicks for the file was 2.");
 
-    for (const category of ["provider_rejected", "timeout", "provider_response_unusable", "provider_unreachable"]) {
+    const expected = {
+      provider_rejected: "The provider did not accept the request. No evidence answer was saved.",
+      timeout: "MIA could not confirm whether the provider received this question. No evidence answer was saved, and the question was not sent again.",
+      provider_response_unusable: "MIA could not use that response as evidence. No figure was shown.",
+      provider_unreachable: "MIA could not confirm whether the provider received this question. No evidence answer was saved, and the question was not sent again.",
+      incomplete_response: "MIA could not use that response as evidence. No figure was shown.",
+      result_not_stored: "MIA could not save this result. No figure was shown.",
+    };
+    for (const [category, message] of Object.entries(expected)) {
       const failed = questionStatus({ state: "failed", renderedText: null, failureCategory: category });
       assert.equal(failed.tone, "failed");
-      assert.equal(failed.message, category);
+      assert.equal(failed.message, message);
+      assert.equal(failed.message.includes(category), false);
       assert.equal(failed.message.includes("req_"), false);
       assert.equal(/\b[1-5][0-9]{2}\b/.test(failed.message), false);
     }
     assert.equal(questionStatus({ state: "timed_out", renderedText: null, failureCategory: "timeout" }).tone, "failed");
-    assert.equal(questionStatus({ state: "processing", renderedText: null, failureCategory: null }).tone, "pending");
+    assert.equal(questionStatus({ state: "processing", renderedText: null, failureCategory: null }).message, "MIA is checking this question against the saved evidence.");
+    assert.equal(questionStatus({ state: "validating", renderedText: null, failureCategory: null }).message, "This question is waiting for provider authorization.");
+    assert.equal(questionStatus({
+      state: "refused",
+      renderedText: "MIA cannot recommend a campaign or budget change from this evidence.",
+      failureCategory: null,
+    }).message, "MIA cannot recommend a campaign or budget change from this evidence.");
 
     const replayKey = idempotencyKeyForSubmission(
       { key: "same-attempt", text: "What is the clicks for the file?", settled: false },
@@ -272,6 +290,40 @@ describe("performance panels", () => {
       { key: "same-attempt", text: "What is the clicks for the file?", settled: true },
       "What is the clicks for the file?",
     ), null);
+  });
+
+  it("offers a replacement summary only when the saved attempt is eligible", () => {
+    assert.equal(summaryReplacementControl(false), null);
+    const offer = summaryReplacementControl(true);
+    assert.equal(offer?.label, "Start a new summary attempt");
+    assert.match(offer?.explanation ?? "", /current summary stays stored/);
+    assert.match(offer?.explanation ?? "", /not sent until you choose Generate AI Summary/);
+    assert.match(offer?.explanation ?? "", /Generate AI Summary/);
+    const latest = presentSummary({
+      requestId: "22222222-2222-4222-8222-222222222222",
+      requestType: "performance_summary",
+      state: "validating",
+      renderedText: null,
+      failureCategory: null,
+      availability: "awaiting_provider",
+    }, null, ["performance_overview"]);
+    assert.equal(latest.kind, "awaiting_provider");
+    if (latest.kind === "awaiting_provider") {
+      assert.equal(latest.requestId, "22222222-2222-4222-8222-222222222222");
+    }
+    const previous = presentSummary({
+      requestId: "11111111-1111-4111-8111-111111111111",
+      requestType: "performance_summary",
+      state: "refused",
+      renderedText: "That response could not be checked against the saved evidence.",
+      failureCategory: "invalid_field_length",
+      availability: "refused",
+    }, null, ["performance_overview"]);
+    assert.equal(previous.kind, "refused");
+    if (previous.kind === "refused" && latest.kind === "awaiting_provider") {
+      assert.notEqual(previous.requestId, latest.requestId);
+      assert.match(previous.message, /could not be checked/);
+    }
   });
 });
 

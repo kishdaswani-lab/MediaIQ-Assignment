@@ -10,9 +10,17 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".next-isolated/**",
+    ".next-m43-build/**",
+    ".next-m43-verify/**",
+    ".next-m44-verify/**",
+    ".next-m44-apply/**",
+    ".next-m45-verify/**",
+    ".next-m46-verify/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "supabase/.temp/**",
+    "src/server/mia/summary-ceiling.check.ts",
   ]),
 ]);
 

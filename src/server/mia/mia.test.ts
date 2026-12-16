@@ -145,6 +145,7 @@ describe("MIA request service", () => {
     assert.equal(calls[1].values.includes(userA), false);
     assert.equal(joinedSql().includes("refuse_validated_mia_question"), false);
     assert.equal(joinedSql().includes("claim_mia_dispatch"), false);
+    assert.equal(joinedSql().includes("authorize_experiment_dispatch"), false);
     assert.equal(joinedSql().includes("record_mia_attempt_outcome"), false);
     assert.equal(joinedSql().includes("mia_approved_provider"), false);
     assert.equal(joinedSql().includes("SECRET-CSV-ROW"), false);
@@ -246,6 +247,7 @@ describe("MIA request service", () => {
     assert.equal(refusalCall?.values.includes(databaseSentence), false);
     assert.equal(calls.filter((call) => call.text.includes("open_mia_request")).length, 1);
     assert.equal(joinedSql().includes("claim_mia_dispatch"), false);
+    assert.equal(joinedSql().includes("authorize_experiment_dispatch"), false);
     assert.equal(joinedSql().includes("record_mia_attempt_outcome"), false);
     assert.equal(joinedSql().includes("mia_usage"), false);
   });
@@ -278,6 +280,7 @@ describe("MIA request service", () => {
     assert.equal(calls.filter((call) => call.text.includes("open_mia_request")).length, 1);
     assert.equal(calls.filter((call) => call.text.includes("refuse_validated_mia_question")).length, 2);
     assert.equal(joinedSql().includes("claim_mia_dispatch"), false);
+    assert.equal(joinedSql().includes("authorize_experiment_dispatch"), false);
   });
 
   it("does not open a request for another owner's evidence", async () => {
@@ -424,12 +427,14 @@ describe("MIA authenticated actions", () => {
   });
 
   it("loads the database exchange and does not treat a new question as the stored answer", async () => {
+    actionCalls.length = 0;
     const first = await askMiaQuestionAction({ evidenceId, question: "What is spend?", ownerId: forgedOwner, previousAnswer: "forged" });
     const second = await askMiaQuestionAction({ evidenceId, question: "What is revenue?" });
     assert.equal(first.ok, true);
     assert.equal(second.ok, true);
     const questionCalls = actionCalls.filter((call) => call.method === "question");
     assert.equal(questionCalls.length, 2);
+    assert.equal(actionCalls.filter((call) => call.method === "dispatch").length, 0);
     assert.notEqual(questionCalls[0].args[3], questionCalls[1].args[3]);
     if (first.ok && second.ok) {
       assert.equal(first.request.classification, null);
@@ -469,6 +474,7 @@ describe("MIA authenticated actions", () => {
       assert.notEqual(refused.request.requestType, "performance_summary");
     }
     assert.equal(JSON.stringify(actionCalls).includes("claim_mia_dispatch"), false);
+    assert.equal(JSON.stringify(actionCalls).includes("authorize_experiment_dispatch"), false);
   });
 
   it("dispatches a summary only from the explicit action while it is validating", async () => {

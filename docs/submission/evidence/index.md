@@ -1,6 +1,6 @@
 # Demonstration evidence index
 
-These images are copies of the local browser captures from the Campaign Evidence Explainer demonstration on `http://127.0.0.1:3000`. The originals remain in `C:\Users\Kish\AppData\Local\Temp\cursor\screenshots\`. The copies were checked byte for byte against those originals. They contain no password, TOTP secret, connection string, or provider key. The demonstration email address is visible in truncated form.
+These images are copies of the local browser captures from the Campaign Evidence Explainer demonstration on `http://127.0.0.1:3000`. The originals remain in `a local temporary file (cursor\screenshots\)`. The copies were checked byte for byte against those originals. They contain no password, TOTP secret, connection string, or provider key. The demonstration email address is visible in truncated form.
 
 A screenshot proves only what is visible in it. Database checks recorded in `docs/submission/local-demonstration-closeout.md` are separate evidence.
 

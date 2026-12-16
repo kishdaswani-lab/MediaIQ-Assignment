@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Historical psql captures. Keep the original CRLF bytes in Git.
+/docs/submission/milestone-33-evidence/baseline-before.txt -text
+/docs/submission/milestone-33-evidence/private-function-after.sql -text
+/docs/submission/milestone-33-evidence/private-function-before.sql -text
+/docs/submission/milestone-33-evidence/public-wrapper-before.sql -text

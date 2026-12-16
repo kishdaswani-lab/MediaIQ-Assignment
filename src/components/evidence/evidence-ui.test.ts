@@ -23,6 +23,7 @@ import {
   listInputFromQuery,
   nextLibraryHref,
   rateText,
+  createUploadGate,
   submitUpload,
   summaryViewModel,
   uploadIsUnconfirmed,
@@ -128,6 +129,74 @@ describe("evidence upload workflow", () => {
       assert.equal(unconfirmed.result.ok, false);
     }
     assert.equal(fs.readFileSync(path.join(evidenceRoot, "upload-form.tsx"), "utf8").includes("useEffect"), false);
+  });
+
+  it("calls the server once for a rapid second submit and blocks another submit after success", async () => {
+    const gate = createUploadGate();
+    let calls = 0;
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const input = { file: fileOf("harbor.csv", 142), currency: "", currencyRequired: false };
+    const action = async () => {
+      calls += 1;
+      await pending;
+      return { ok: true as const, evidence: { id: evidenceId } };
+    };
+    assert.equal(gate.begin(), true);
+    const first = gate.complete(input, action);
+    assert.equal(gate.begin(), false);
+    release?.();
+    const saved = await first;
+    assert.equal(calls, 1);
+    assert.equal(saved.machine.phase, "success");
+    assert.equal(saved.machine.evidenceId, evidenceId);
+    assert.equal(gate.begin(), false);
+    const form = fs.readFileSync(path.join(evidenceRoot, "upload-form.tsx"), "utf8");
+    assert.equal(form.includes("router.push(`/evidence/${finished.machine.evidenceId}`)"), true);
+    assert.equal(form.includes("Open this evidence"), true);
+    assert.equal(form.includes("setFile(null)"), true);
+    assert.equal(form.includes("inputRef.current.value = \"\""), true);
+  });
+
+  it("allows a known validation retry and blocks a retry after an unconfirmed upload", async () => {
+    const rejected = createUploadGate();
+    let calls = 0;
+    const input = { file: fileOf("harbor.csv", 142), currency: "", currencyRequired: false };
+    assert.equal(rejected.begin(), true);
+    const failure = await rejected.complete(input, async () => {
+      calls += 1;
+      return { ok: false as const, kind: "validation", code: "currency_required", message: "Select one three-letter currency when the file has no currency column." };
+    });
+    assert.equal(failure.machine.phase, "error");
+    assert.equal(failure.currencyRequired, true);
+    assert.equal(rejected.begin(), true);
+    await rejected.complete(input, async () => {
+      calls += 1;
+      return { ok: true as const, evidence: { id: evidenceId } };
+    });
+    assert.equal(calls, 2);
+
+    const ambiguous = createUploadGate();
+    let ambiguousCalls = 0;
+    assert.equal(ambiguous.begin(), true);
+    const unconfirmed = await ambiguous.complete(input, async () => {
+      ambiguousCalls += 1;
+      return { ok: false as const, kind: "unconfirmed", message: "The evidence could not be confirmed. Refresh the list before submitting the file again." };
+    });
+    assert.equal(unconfirmed.machine.phase, "unconfirmed");
+    assert.equal(ambiguous.begin(), false);
+    assert.equal(ambiguousCalls, 1);
+
+    const thrown = createUploadGate();
+    assert.equal(thrown.begin(), true);
+    const crashed = await thrown.complete(input, async () => {
+      throw new Error("socket closed");
+    });
+    assert.equal(crashed.machine.phase, "unconfirmed");
+    assert.equal(thrown.begin(), false);
+    assert.equal(JSON.stringify(crashed.machine).includes("socket closed"), false);
   });
 });
 

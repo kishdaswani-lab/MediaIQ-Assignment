@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -9,6 +10,7 @@ import {
 } from "@/server/auth/policy";
 
 export async function createSupabase(): Promise<SupabaseClient> {
+  await connection();
   return createClient(await cookies());
 }
 

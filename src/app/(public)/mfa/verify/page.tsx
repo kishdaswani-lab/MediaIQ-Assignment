@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { TotpVerificationForm } from "@/components/auth/mfa-forms";
@@ -8,7 +9,19 @@ import { requireAuthPage } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Authenticator check" };
 
-export default async function MfaVerifyPage({
+export default function MfaVerifyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  return (
+    <Suspense fallback={<main className="min-h-dvh bg-canvas" />}>
+      <MfaVerifyContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function MfaVerifyContent({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;

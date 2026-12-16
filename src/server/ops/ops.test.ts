@@ -34,6 +34,16 @@ describe("production liveness", () => {
   });
 });
 
+describe("public route shells", () => {
+  it("reads search parameters inside a suspense boundary", () => {
+    for (const file of ["login/page.tsx", "signup/page.tsx", "mfa/verify/page.tsx"]) {
+      const source = fs.readFileSync(path.join(repositoryRoot, "src/app/(public)", file), "utf8");
+      assert.match(source, /<Suspense/);
+      assert.equal(source.includes("export default async function"), false);
+    }
+  });
+});
+
 describe("security headers", () => {
   it("sets browser protections without a content security policy", () => {
     const headers = securityHeaders({ vercel: false });

@@ -188,7 +188,7 @@ describe("provider transport diagnostics", () => {
     assert.equal(recorded.values[2], "timed_out");
     assert.equal(recorded.values[3], "unknown");
     assert.equal(recorded.values[8], null);
-    assert.equal(recorded.values[12], "timeout");
+    assert.equal(recorded.values[12], "provider_delivery_unknown_timeout");
     assert.equal(recorded.values[16], "timeout");
     assert.equal(recorded.values[17], false);
     assert.equal(recorded.values[18], null);
@@ -246,7 +246,7 @@ describe("provider transport diagnostics", () => {
     installDatabase([
       [{ authorized: true, provider: "openai", model: MIA_MODEL }],
       [],
-      [stored("failed", null, "provider_error")],
+      [stored("failed", null, "provider_delivery_unknown")],
     ]);
     useMiaProviderClient(client(async () => {
       throw new Error("SECRET-THROWN raw provider body");
@@ -257,9 +257,10 @@ describe("provider transport diagnostics", () => {
       request(),
       "What is the clicks for the file?",
     );
-    assert.equal(result.failureCategory, "provider_error");
+    assert.equal(result.failureCategory, "provider_delivery_unknown");
     const recorded = calls.find((call) => call.text.includes("record_mia_attempt_outcome"));
     assert.ok(recorded);
+    assert.equal(recorded.values[12], "provider_delivery_unknown");
     assert.equal(recorded.values[3], "unknown");
     assert.equal(recorded.values[8], null);
     assert.equal(recorded.values[16], null);
@@ -320,7 +321,7 @@ function completedBody(): string {
     status: "completed",
     output: [{
       type: "message",
-      content: [{ type: "output_text", text: "{\"facts\":[],\"comparisons\":[]}" }],
+      content: [{ type: "output_text", text: "{\"facts\":[{\"metricId\":\"clicks\",\"dimension\":\"file\",\"dimensionValue\":\"\",\"period\":{\"start\":\"2026-03-01\",\"end\":\"2026-03-02\"},\"unit\":\"count\",\"evidenceId\":\"287359bb-62c6-445b-af8b-4e0c0e6e9301\"}],\"comparisons\":[]}" }],
     }],
     usage: { input_tokens: 10, output_tokens: 2, input_tokens_details: { cached_tokens: 0 } },
   });

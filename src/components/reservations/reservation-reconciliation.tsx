@@ -41,7 +41,7 @@ export function ReservationReconciliation({
         usdAmount: reservation.usdAmount,
       });
       setResults((current) => ({ ...current, [reservation.requestId]: result }));
-      if (result.ok) {
+      if (result.ok || ("unconfirmed" in result && result.unconfirmed === true)) {
         router.refresh();
       }
     } finally {
@@ -52,9 +52,16 @@ export function ReservationReconciliation({
 
   if (reservations.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-line bg-white px-5 py-4 text-sm text-muted">
-        No eligible reservation is waiting for reconciliation.
-      </p>
+      <div className="space-y-4">
+        {Object.entries(results).map(([requestId, result]) => (
+          <p key={requestId} className="rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6" role="status">
+            {reservationOutcomeCopy(result)}
+          </p>
+        ))}
+        <p className="rounded-2xl border border-dashed border-line bg-white px-5 py-4 text-sm text-muted">
+          No eligible reservation is waiting for reconciliation.
+        </p>
+      </div>
     );
   }
 

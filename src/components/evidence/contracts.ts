@@ -89,6 +89,115 @@ export function uploadIsUnconfirmed(result: { ok: boolean; kind?: string }): boo
   return !result.ok && result.kind === "unconfirmed";
 }
 
+export type UploadPhase = "idle" | "uploading" | "success" | "error" | "unconfirmed";
+
+export type UploadMachine = {
+  phase: UploadPhase;
+  evidenceId: string | null;
+  message: string | null;
+};
+
+const evidenceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function initialUploadMachine(): UploadMachine {
+  return { phase: "idle", evidenceId: null, message: null };
+}
+
+export function beginUpload(machine: UploadMachine): { accepted: boolean; machine: UploadMachine } {
+  if (machine.phase === "uploading" || machine.phase === "success" || machine.phase === "unconfirmed") {
+    return { accepted: false, machine };
+  }
+  return { accepted: true, machine: { phase: "uploading", evidenceId: null, message: null } };
+}
+
+export function finishUpload(result: {
+  ok: boolean;
+  kind?: string;
+  message?: string;
+  evidence?: { id?: string };
+}): UploadMachine {
+  if (result.ok) {
+    const evidenceId = result.evidence?.id;
+    if (typeof evidenceId === "string" && evidenceIdPattern.test(evidenceId)) {
+      return {
+        phase: "success",
+        evidenceId,
+        message: "The calculated summary is saved with this evidence.",
+      };
+    }
+    return {
+      phase: "unconfirmed",
+      evidenceId: null,
+      message: "The evidence could not be confirmed. Refresh the list before submitting the file again.",
+    };
+  }
+  if (uploadIsUnconfirmed(result)) {
+    return {
+      phase: "unconfirmed",
+      evidenceId: null,
+      message: result.message ?? "The evidence could not be confirmed. Refresh the list before submitting the file again.",
+    };
+  }
+  return {
+    phase: "error",
+    evidenceId: null,
+    message: result.message ?? "This file was not saved.",
+  };
+}
+
+export function createUploadGate() {
+  let machine = initialUploadMachine();
+  return {
+    snapshot(): UploadMachine {
+      return machine;
+    },
+    begin(): boolean {
+      const started = beginUpload(machine);
+      machine = started.machine;
+      return started.accepted;
+    },
+    fail(message: string): UploadMachine {
+      machine = { phase: "error", evidenceId: null, message };
+      return machine;
+    },
+    async complete<T extends {
+      ok: boolean;
+      kind?: string;
+      code?: string;
+      message?: string;
+      evidence?: { id?: string };
+    }>(
+      input: { file: { name: string; size: number } & File; currency: string; currencyRequired: boolean },
+      action: (formData: FormData) => Promise<T>,
+    ): Promise<{ machine: UploadMachine; currencyRequired: boolean; saved: T | null }> {
+      if (machine.phase !== "uploading") {
+        return { machine, currencyRequired: false, saved: null };
+      }
+      try {
+        const outcome = await submitUpload(input, action);
+        if (outcome.status === "client") {
+          machine = { phase: "error", evidenceId: null, message: outcome.message };
+          return { machine, currencyRequired: false, saved: null };
+        }
+        machine = finishUpload(outcome.result);
+        const currencyRequired = !outcome.result.ok && outcome.result.code === "currency_required";
+        return {
+          machine,
+          currencyRequired,
+          saved: outcome.result.ok ? outcome.result : null,
+        };
+      } catch {
+        machine = {
+          phase: "unconfirmed",
+          evidenceId: null,
+          message: "The evidence could not be confirmed. Refresh the list before submitting the file again.",
+        };
+        return { machine, currencyRequired: false, saved: null };
+      }
+    },
+  };
+}
+
 const currencySymbols: Record<string, string> = {
   USD: "$",
   EUR: "€",

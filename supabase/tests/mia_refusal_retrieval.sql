@@ -240,13 +240,13 @@ begin
     into request_ctid
   from private.mia_request as request
   where request.id = question_id;
-  if request_question is distinct from stored_question
-    or stored_question is distinct from 'Should we increase the budget?'
-    or stored_answer is distinct from 'MIA cannot recommend a campaign or budget change from this evidence.'
+  if request_question is distinct from 'Should we increase the budget?'
+    or stored_question is not null
+    or stored_answer is not null
     or stored_references is distinct from '[{"kind":"server_refusal","code":"recommendation"}]'::jsonb
     or stored_failure is not null
   then
-    raise exception 'exchange was not taken from the stored question and canonical sentence';
+    raise exception 'server refusal replaced the saved exchange or was not stored on the request';
   end if;
 
   set local role mediaiq_evidence_writer;

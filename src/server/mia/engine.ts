@@ -6,7 +6,11 @@ import {
   type SummaryViewModel,
 } from "@/components/evidence/contracts";
 import { panelIds, type PanelId } from "@/components/evidence/performance-panels";
+import { buildQualityNotes, type QualityNote } from "@/server/evidence/quality-notes";
+
+export { buildQualityNotes };
 import type { EvidenceSummary } from "@/server/evidence/types";
+import { summaryReadingShape } from "./summary-contract";
 
 const TEN = BigInt(10);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,6 +71,12 @@ export type MiaRefusalCode =
   | "prediction"
   | "invalid_response";
 
+export type {
+  QualityNote,
+  QualityNoteClass,
+  QualityNoteCode,
+} from "@/server/evidence/quality-notes";
+
 export type EvidencePacket = {
   evidenceId: string;
   period: { start: string; end: string };
@@ -75,6 +85,7 @@ export type EvidencePacket = {
   campaigns: string[];
   available: FactResolution[];
   unavailable: FactResolution[];
+  qualityNotes: QualityNote[];
 };
 
 export type MiaAnswer = {
@@ -105,6 +116,8 @@ const metricLabels: Record<MiaMetricId, string> = {
   revenue_per_spend: "Revenue per spend",
 };
 
+export const invalidEvidenceResponseMessage = "That response could not be checked against the saved evidence.";
+
 const refusalText: Record<MiaRefusalCode, string> = {
   invalid_evidence: "That evidence reference does not match the selected evidence.",
   invalid_metric: "That metric is not part of the saved evidence.",
@@ -119,7 +132,7 @@ const refusalText: Record<MiaRefusalCode, string> = {
   recommendation: "MIA cannot recommend a campaign or budget change from this evidence.",
   external_benchmark: "MIA cannot use an external benchmark. Only this saved evidence is available.",
   prediction: "MIA cannot predict future performance from this evidence.",
-  invalid_response: "That response could not be checked against the saved evidence.",
+  invalid_response: invalidEvidenceResponseMessage,
 };
 
 export function buildEvidencePacket(evidenceId: string, summary: EvidenceSummary): EvidencePacket {
@@ -142,7 +155,32 @@ export function buildEvidencePacket(evidenceId: string, summary: EvidenceSummary
     campaigns: summary.campaigns.map((group) => group.name),
     available,
     unavailable,
+    qualityNotes: buildQualityNotes(summary),
   };
+}
+
+export function qualityNotesForSelection(
+  notes: readonly QualityNote[],
+  dimension: MiaDimension,
+  dimensionValue: string,
+  metricId: MiaMetricId,
+): QualityNote[] {
+  const selectedScope = dimension === "file" ? "file" : `${dimension}:${dimensionValue}`;
+  return notes.filter((note) => {
+    if (note.code === "schema_scope" || note.code === "currency_selected" || note.code === "single_date" || note.code === "separate_currencies" || note.code === "no_channels" || note.code === "no_campaigns") {
+      return true;
+    }
+    if (note.code === "conversions_absent") {
+      return metricId === "conversions" || metricId === "cost_per_conversion";
+    }
+    if (note.code === "revenue_absent") {
+      return metricId === "revenue" || metricId === "revenue_per_spend";
+    }
+    if (note.scope !== selectedScope) {
+      return false;
+    }
+    return note.metricId === null || note.metricId === metricId;
+  });
 }
 
 export function resolveFact(input: {
@@ -218,6 +256,25 @@ export function verifyComparison(input: {
     comparison,
     sentence: comparisonSentence(left, right, comparison.relation),
   };
+}
+
+export function authoritativeComparison(input: {
+  evidenceId: string;
+  summary: EvidenceSummary;
+  left: FactReference;
+  right: FactReference;
+}): { relation: ComparisonRelation; sentence: string } | null {
+  for (const relation of ["gt", "lt", "eq"] as const) {
+    const verified = verifyComparison({
+      evidenceId: input.evidenceId,
+      summary: input.summary,
+      comparison: { left: input.left, right: input.right, relation },
+    });
+    if (verified.status === "supported") {
+      return { relation, sentence: verified.sentence };
+    }
+  }
+  return null;
 }
 
 export function classifyQuestion(question: string): { code: MiaRefusalCode; message: string } | null {
@@ -307,6 +364,52 @@ export function renderMiaAnswer(input: {
     };
   }
   return { status: "answered", sentences, refusals };
+}
+
+export function composeQuestionAnswer(input: {
+  answer: MiaAnswer;
+  compared: { relation: ComparisonRelation; sentence: string } | null;
+  metricId: string | null;
+  requireComparison: boolean;
+}): { completed: boolean; rendered: string | null } {
+  const blocking = input.answer.refusals.filter((item) => item.code !== "false_comparison");
+  if (input.requireComparison && !input.compared) {
+    return {
+      completed: false,
+      rendered: blocking[0]?.message ?? refusalText.false_comparison,
+    };
+  }
+  if (input.compared && blocking.length === 0) {
+    const parts = [
+      input.answer.status === "answered" ? input.answer.sentences.join(" ") : "",
+      input.answer.sentences.includes(input.compared.sentence) ? "" : input.compared.sentence,
+      input.compared.relation === "eq" && input.metricId === "ctr"
+        ? "Neither channel has the higher click-through rate."
+        : "",
+      scopeLimit(input.metricId),
+    ].filter((part) => part.length > 0);
+    return { completed: parts.length > 0, rendered: parts.length > 0 ? parts.join(" ") : null };
+  }
+  if (input.answer.status === "answered" && blocking.length === 0) {
+    return { completed: true, rendered: input.answer.sentences.join(" ") };
+  }
+  return {
+    completed: false,
+    rendered: blocking[0]?.message ?? input.answer.refusals[0]?.message ?? null,
+  };
+}
+
+function scopeLimit(metricId: string | null): string {
+  if (metricId === "clicks") {
+    return "This comparison is only about clicks. It does not show conversions, revenue, or overall performance.";
+  }
+  if (metricId === "spend") {
+    return "This comparison is only about spend. It does not show which channel performed better.";
+  }
+  if (metricId === "ctr") {
+    return "This comparison is only about click-through rate. It does not show conversions, revenue, or overall performance.";
+  }
+  return "";
 }
 
 function responseOutsideSelection(
@@ -621,8 +724,66 @@ function unavailable(reference: FactReference, code: MiaRefusalCode): FactResolu
   return { status: "unavailable", code, message, reference };
 }
 
+export function isRefusalSentence(answer: string): boolean {
+  return (Object.values(refusalText) as string[]).includes(answer);
+}
+
 function refusal(code: MiaRefusalCode): { code: MiaRefusalCode; message: string } {
   return { code, message: refusalText[code] };
+}
+
+export type FactualSubstance = "ready" | "intent" | "invalid";
+
+/**
+ * A factual answer needs one structurally complete fact. Comparisons may be
+ * empty. Intent objects are left for the refusal classifier. Evidence
+ * matching happens later, in `renderMiaAnswer`.
+ */
+export function factualSubstance(response: unknown): FactualSubstance {
+  if (!response || typeof response !== "object" || Array.isArray(response)) {
+    return "invalid";
+  }
+  if (responseIntent(response)) {
+    return "intent";
+  }
+  const record = response as Record<string, unknown>;
+  if ("observations" in record || "reading" in record) {
+    return compactSummaryReady(record) ? "ready" : "invalid";
+  }
+  if (!Array.isArray(record.facts) || record.facts.length === 0 || !Array.isArray(record.comparisons)) {
+    return "invalid";
+  }
+  for (const item of record.facts) {
+    if (!structurallyCompleteFact(item)) {
+      return "invalid";
+    }
+  }
+  for (const item of record.comparisons) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return "invalid";
+    }
+    const comparison = item as Record<string, unknown>;
+    const relation = comparison.relation;
+    if (
+      !structurallyCompleteFact(comparison.left) ||
+      !structurallyCompleteFact(comparison.right) ||
+      (relation !== "gt" && relation !== "lt" && relation !== "eq")
+    ) {
+      return "invalid";
+    }
+  }
+  return "ready";
+}
+
+function compactSummaryReady(record: Record<string, unknown>): boolean {
+  return summaryReadingShape(record).ok;
+}
+
+function structurallyCompleteFact(value: unknown): value is FactReference {
+  const reference = referenceFromUnknown(value);
+  return reference !== null
+    && miaMetrics.includes(reference.metricId)
+    && (reference.dimension === "file" || reference.dimension === "channel" || reference.dimension === "campaign");
 }
 
 function responseIntent(response: unknown): { code: MiaRefusalCode; message: string } | null {

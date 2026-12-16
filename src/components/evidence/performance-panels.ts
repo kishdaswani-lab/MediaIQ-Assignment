@@ -59,6 +59,7 @@ export type SummaryRequestSnapshot = {
   renderedText: string | null;
   failureCategory: string | null;
   availability: "awaiting_provider" | "refused";
+  replacementEligible?: boolean;
 };
 
 export type PanelInsight = {
@@ -111,6 +112,16 @@ export function buildPerformancePanels(summary: EvidenceSummary): {
   return { panels, omitted: [trendsOmission] };
 }
 
+export function summaryReplacementControl(eligible: boolean): { label: string; explanation: string } | null {
+  if (!eligible) {
+    return null;
+  }
+  return {
+    label: "Start a new summary attempt",
+    explanation: "The current summary stays stored. A new attempt is separate and is not sent until you choose Generate AI Summary.",
+  };
+}
+
 export function presentSummary(
   request: SummaryRequestSnapshot | null,
   failureMessage: string | null,
@@ -135,14 +146,14 @@ export function presentSummary(
     return {
       kind: "reconciliation_required",
       requestId: request.requestId,
-      message: request.failureCategory ?? "This summary needs reconciliation before its result can be shown.",
+      message: explainMiaFailure(request.failureCategory),
     };
   }
   if (request.state === "failed" || request.state === "timed_out") {
     return {
       kind: "failed",
       requestId: request.requestId,
-      message: request.failureCategory ?? "The summary request did not complete.",
+      message: explainMiaFailure(request.failureCategory),
     };
   }
   if (request.state === "completed") {
@@ -376,6 +387,44 @@ export type QuestionStatus =
   | { tone: "failed"; message: string }
   | { tone: "completed"; message: string };
 
+const notSentCopy = "MIA did not send this question. No evidence answer was saved.";
+const deliveryUnknownCopy = "MIA could not confirm whether the provider received this question. No evidence answer was saved, and the question was not sent again.";
+
+const miaFailureCopy: Record<string, string> = {
+  provider_unreachable: deliveryUnknownCopy,
+  provider_error: deliveryUnknownCopy,
+  timeout: deliveryUnknownCopy,
+  provider_rejected: "The provider did not accept the request. No evidence answer was saved.",
+  provider_response_unusable: "MIA could not use that response as evidence. No figure was shown.",
+  incomplete_response: "MIA could not use that response as evidence. No figure was shown.",
+  provider_failed: "MIA could not use that response as evidence. No figure was shown.",
+  unverified_provider: "MIA could not use that response as evidence. No figure was shown.",
+  provider_refusal: "MIA could not use a provider refusal as an evidence answer.",
+  unreconciled_billing: "This result is held until its usage can be checked.",
+  unapproved_model: "MIA did not send this request to an unapproved model.",
+  result_not_stored: "MIA could not save this result. No figure was shown.",
+};
+
+export function explainMiaFailure(category: string | null): string {
+  if (!category) {
+    return "This question did not complete.";
+  }
+  if (category.startsWith("provider_not_sent")) {
+    return notSentCopy;
+  }
+  if (category.startsWith("provider_delivery_unknown")) {
+    return deliveryUnknownCopy;
+  }
+  const known = miaFailureCopy[category];
+  if (known) {
+    return known;
+  }
+  if (/^[a-z0-9_]+$/.test(category)) {
+    return "This question did not complete.";
+  }
+  return category;
+}
+
 export function questionStatus(input: {
   state: string;
   renderedText: string | null;
@@ -385,10 +434,13 @@ export function questionStatus(input: {
     return { tone: "refused", message: input.renderedText ?? "MIA refused this question." };
   }
   if (input.state === "failed" || input.state === "timed_out" || input.state === "reconciliation_required") {
-    return { tone: "failed", message: input.failureCategory ?? "This question did not complete." };
+    return { tone: "failed", message: explainMiaFailure(input.failureCategory) };
   }
   if (input.state === "completed") {
     return { tone: "completed", message: input.renderedText ?? "The question completed without checked text." };
+  }
+  if (input.state === "processing") {
+    return { tone: "pending", message: "MIA is checking this question against the saved evidence." };
   }
   return { tone: "pending", message: "This question is waiting for provider authorization." };
 }

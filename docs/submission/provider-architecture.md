@@ -21,7 +21,7 @@ A single OpenAI-compatible client cannot be assumed for Claude. The official Cla
 - `executeProviderRequest` posts to `https://api.openai.com/v1/responses` with `Authorization: Bearer`.
 - Timeout is `MIA_TIMEOUT_MS` (30 seconds) via `AbortController`. A timeout is a transport failure. Provider text is not stored as an answer.
 - Usage must match the validated shape before it counts as reliable. The database, not the model, is the usage record.
-- `evidenceText` sends reference rows. It does not send CSV source text and it does not send a quality-notes block.
+- `evidenceText` sends reference rows and a `quality` line of short tokens. It does not send CSV source text or amounts. The instructions name those tokens.
 
 `src/server/mia/service.ts` resolves references and renders the answer the user sees. Model numbers are not the displayed figures.
 

@@ -1,0 +1,98 @@
+﻿    db    | current_user | version 
+----------+--------------+---------
+ postgres | postgres     | 17.12
+(1 row)
+
+    version     |                   name                    
+----------------+-------------------------------------------
+ 20261118020645 | mediaiq_workspace_business_foundation
+ 20261118055402 | foundation_security_hardening
+ 20261119130000 | auth_security_audit
+ 20261119131500 | limit_anonymous_audit_events
+ 20261119143000 | security_role_separation
+ 20261119151000 | fix_telemetry_column_reference
+ 20261119152000 | fix_throttle_variable_reference
+ 20261119160000 | signed_trusted_audit_events
+ 20261119180000 | allow_email_signup_audit_context
+ 20261121231500 | campaign_evidence_private
+ 20261122003000 | campaign_evidence_list
+ 20261122143000 | mia_request_lifecycle
+ 20261122144600 | mia_ledger_privilege_tightening
+ 20261122150000 | mia_ledger_owner_acl
+ 20261122151000 | revoke_mia_trigger_execute
+ 20261122152000 | revoke_public_mia_trigger_execute
+ 20261122161000 | refuse_validated_mia_question
+ 20261122173000 | mia_test_budget
+ 20261122190000 | mia_unpriced_usage_retention
+ 20261122194500 | mia_input_limit_failure
+ 20261122213000 | mia_selection_refusal
+ 20261122223000 | mia_transport_diagnostics
+ 20261122233000 | mia_reservation_reconciliation
+ 20261123183000 | mia_reservation_lookup
+ 20261205233000 | verified_session_owner
+ 20261206013000 | reservation_count_without_bypass
+ 20261206023000 | hold_count_without_row_access
+ 20261207073000 | revoke_service_role_foundation_privileges
+(28 rows)
+
+ nspname |            proname            |         owner          | prosecdef |      proconfig       |                                           acl                                            
+---------+-------------------------------+------------------------+-----------+----------------------+------------------------------------------------------------------------------------------
+ private | refuse_validated_mia_question | mediaiq_evidence_owner | t         | {"search_path=\"\""} | {mediaiq_evidence_owner=X/mediaiq_evidence_owner}
+ public  | refuse_validated_mia_question | mediaiq_evidence_owner | t         | {"search_path=\"\""} | {mediaiq_evidence_owner=X/mediaiq_evidence_owner,authenticated=X/mediaiq_evidence_owner}
+(2 rows)
+
+ public_exec | anon_exec | auth_exec | service_exec | writer_exec | owner_exec 
+-------------+-----------+-----------+--------------+-------------+------------
+ f           | f         | f         | f            | f           | t
+(1 row)
+
+ public_exec | anon_exec | auth_exec | service_exec 
+-------------+-----------+-----------+--------------
+ f           | f         | t         | f
+(1 row)
+
+  member  |    grantor     | admin_option | inherit_option | set_option 
+----------+----------------+--------------+----------------+------------
+ postgres | postgres       | f            | f              | f
+ postgres | supabase_admin | t            | f              | f
+(2 rows)
+
+         rolname         | rolsuper | rolcreaterole | rolcreatedb | rolinherit | rolcanlogin | rolbypassrls 
+-------------------------+----------+---------------+-------------+------------+-------------+--------------
+ mediaiq_evidence_owner  | f        | f             | f           | f          | f           | f
+ mediaiq_evidence_writer | f        | f             | f           | f          | t           | f
+ postgres                | f        | t             | t           | t          | t           | t
+ supabase_admin          | t        | t             | t           | t          | t           | t
+(4 rows)
+
+ nspname | schema_owner | postgres_create | owner_create | owner_usage 
+---------+--------------+-----------------+--------------+-------------
+ private | postgres     | t               | f            | t
+(1 row)
+
+                  id                  |  state  |      failure      | refs |                            rendered                            |               owner_id               
+--------------------------------------+---------+-------------------+------+----------------------------------------------------------------+--------------------------------------
+ aceaa365-7d2f-4d67-99a3-b3fbb838863f | failed  | result_not_stored |      |                                                                | 00000000-0000-4000-8000-000000000001
+ 775f76b0-3717-415c-87d5-fff4ef9e6129 | refused |                   | []   | That response could not be checked against the saved evidence. | 00000000-0000-4000-8000-000000000001
+(2 rows)
+
+                  id                  |               owner_id               | bytes | spend | clicks | impressions | currency |                latest_question                |                         latest_answer                          |      latest_exchange_at       |         exchange_digest          
+--------------------------------------+--------------------------------------+-------+-------+--------+-------------+----------+-----------------------------------------------+----------------------------------------------------------------+-------------------------------+----------------------------------
+ 287359bb-62c6-445b-af8b-4e0c0e6e9301 | 00000000-0000-4000-8000-000000000001 |   142 | 20.00 | 300    | 1500        | USD      | What is the total spend across all campaigns? | That response could not be checked against the saved evidence. | 2026-12-08 08:32:17.986506+00 | 2f9dc58cef3b991b525a0b7c0dcf34b7
+(1 row)
+
+      php_reserved      |      usd_reserved      | php_hold | usd_hold |       php_spent        |         usd_spent          
+------------------------+------------------------+----------+----------+------------------------+----------------------------
+ 0.00000000000000000000 | 0.00000000000000000000 | 0        | 0        | 0.00368192000000000000 | 0.000052300000000000000000
+(1 row)
+
+ usage_rows | http_rows 
+------------+-----------
+          3 |         1
+(1 row)
+
+ reconciliation_rows 
+---------------------
+                   2
+(1 row)
+

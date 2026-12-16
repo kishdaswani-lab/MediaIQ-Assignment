@@ -20,7 +20,7 @@ Do not build recommendations, budget optimization, forecasting, benchmarks, conn
 
 ## Implementation boundaries
 
-The application calculates. The model does not supply displayable numbers. The model packet does not include the CSV. The current packet builder also does not add a separate quality-notes block, although the approved specification lists quality notes. Leave that gap visible unless the owner authorizes the code change.
+The application calculates. The model does not supply displayable numbers. The model packet does not include the CSV. Quality notes are derived from the saved summary, shown on the evidence page, and sent as short tokens whose meanings are named in the model instructions. Campaign detail that does not fit the input ceiling is omitted from the model text and marked. The saved summary is not trimmed.
 
 If `MEDIAIQ_OPENAI_API_KEY` is unset, do not invent an answer. The supported-question state is pending provider authorization. A refusal is not a recommendation engine.
 

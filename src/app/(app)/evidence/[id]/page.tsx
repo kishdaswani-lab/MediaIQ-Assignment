@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageIntro } from "@/components/shell/app-shell";
+import { ApproveHarborExperimentControl } from "@/components/evidence/approve-harbor-experiment";
+import { ApproveSummaryExperimentControl } from "@/components/evidence/approve-summary-experiment";
 import { DeleteEvidenceControl } from "@/components/evidence/delete-evidence";
 import { PerformanceIntelligence } from "@/components/evidence/performance-intelligence";
 import { detailState, formatUploadedAt } from "@/components/evidence/contracts";
 import { readEvidenceAction } from "@/server/evidence/actions";
-import { initializeMiaSummaryAction, readMiaContextAction } from "@/server/mia/actions";
+import { initializeMiaSummaryAction, readLatestQuestionAttemptAction, readMiaContextAction } from "@/server/mia/actions";
 import type { ExchangeSnapshot, SummaryRequestSnapshot } from "@/components/evidence/performance-panels";
 import type { EvidenceSummary } from "@/server/evidence/types";
 
@@ -61,6 +63,8 @@ async function EvidenceRecord({ params }: { params: PageProps<"/evidence/[id]">[
     <div className="space-y-6">
       <p className="text-sm text-muted">Uploaded {formatUploadedAt(state.evidence.createdAt)}</p>
       <PerformanceRecord evidenceId={state.evidence.id} summary={state.evidence.summary} />
+      <ApproveHarborExperimentControl evidenceId={state.evidence.id} />
+      <ApproveSummaryExperimentControl evidenceId={state.evidence.id} />
       <DeleteEvidenceControl evidenceId={state.evidence.id} />
     </div>
   );
@@ -73,9 +77,10 @@ async function PerformanceRecord({
   evidenceId: string;
   summary: EvidenceSummary;
 }) {
-  const [summaryResult, contextResult] = await Promise.all([
+  const [summaryResult, contextResult, questionResult] = await Promise.all([
     initializeMiaSummaryAction({ evidenceId }),
     readMiaContextAction({ evidenceId }),
+    readLatestQuestionAttemptAction({ evidenceId }),
   ]);
   const summaryRequest: SummaryRequestSnapshot | null = summaryResult.ok
     ? {
@@ -85,6 +90,7 @@ async function PerformanceRecord({
       renderedText: summaryResult.request.renderedText,
       failureCategory: summaryResult.request.failureCategory,
       availability: summaryResult.request.availability,
+      replacementEligible: summaryResult.request.replacementEligible === true,
     }
     : null;
   const exchange: ExchangeSnapshot = contextResult.ok
@@ -98,6 +104,7 @@ async function PerformanceRecord({
       summaryRequest={summaryRequest}
       summaryFailure={summaryResult.ok ? null : summaryResult.message}
       exchange={exchange}
+      questionAttempt={questionResult.ok ? questionResult.attempt : null}
     />
   );
 }

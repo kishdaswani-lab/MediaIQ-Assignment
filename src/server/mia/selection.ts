@@ -2,6 +2,8 @@ import "server-only";
 import type { CurrencyTotals, EvidenceSummary, GroupTotals } from "@/server/evidence/types";
 import { canonicalizeMiaQuestion } from "./fingerprint";
 import {
+  buildQualityNotes,
+  qualityNotesForSelection,
   resolveFact,
   type EvidencePacket,
   type FactReference,
@@ -63,8 +65,15 @@ export function selectQuestionContext(
   if (!canonical) {
     return refused("unsupported_question");
   }
+  const comparison = selectChannelComparison(evidenceId, summary, canonical);
+  if (comparison) {
+    return comparison;
+  }
   const scope = questionScope(summary, canonical);
   if (scope.status === "refused") {
+    if (scope.code === "unsupported_question" && namesAbsentMetric(summary, canonical)) {
+      return refused("missing_source");
+    }
     return scope;
   }
   const currencies = currencyList(summary, scope.dimension, scope.dimensionValue);
@@ -91,8 +100,86 @@ export function selectQuestionContext(
       campaigns: reference.dimension === "campaign" ? [reference.dimensionValue] : [],
       available: [resolved],
       unavailable: [],
+      qualityNotes: qualityNotesForSelection(
+        buildQualityNotes(summary),
+        reference.dimension,
+        reference.dimensionValue,
+        reference.metricId,
+      ),
     },
   };
+}
+
+const channelComparisonQuestion = /^which (channel|platform) (has more|is delivering more|is delivering better on|has the higher) (click-through rate|clicks|spend|ctr)\?$/i;
+
+function selectChannelComparison(
+  evidenceId: string,
+  summary: EvidenceSummary,
+  question: string,
+): QuestionSelection | null {
+  const match = channelComparisonQuestion.exec(question);
+  if (!match) {
+    return null;
+  }
+  const metricWord = (match[3] ?? "").toLowerCase();
+  const metricId: MiaMetricId = metricWord === "spend"
+    ? "spend"
+    : metricWord === "clicks"
+      ? "clicks"
+      : "ctr";
+  if (summary.channels.length !== 2) {
+    return refused(summary.channels.length > 2 ? "ambiguous_question" : "unsupported_question");
+  }
+  const references = summary.channels.map((group) => factReference(
+    evidenceId,
+    summary,
+    { metricId, dimension: "channel", dimensionValue: group.name },
+    group.currencies,
+  ));
+  if (references.some((reference) => reference === null)) {
+    return refused("missing_source");
+  }
+  const facts = references as FactReference[];
+  if (facts[0]?.unit !== facts[1]?.unit) {
+    return refused("incompatible_currency");
+  }
+  const resolved = facts.map((reference) => resolveFact({ evidenceId, summary, reference }));
+  if (resolved.some((fact) => fact.status !== "available")) {
+    const failed = resolved.find((fact) => fact.status !== "available");
+    return refused(failed && failed.status === "unavailable" ? selectionCode(failed.code) : "missing_source");
+  }
+  const available = resolved.filter((fact) => fact.status === "available");
+  return {
+    status: "selected",
+    question,
+    references: facts,
+    packet: {
+      evidenceId: evidenceId.toLowerCase(),
+      period: { start: summary.period.start, end: summary.period.end },
+      currencyCodes: /^[A-Z]{3}$/.test(facts[0]?.unit ?? "") ? [facts[0]?.unit ?? ""] : [],
+      channels: facts.map((fact) => fact.dimensionValue),
+      campaigns: [],
+      available,
+      unavailable: [],
+      qualityNotes: facts.flatMap((fact) => qualityNotesForSelection(
+        buildQualityNotes(summary),
+        fact.dimension,
+        fact.dimensionValue,
+        fact.metricId,
+      )),
+    },
+  };
+}
+
+function namesAbsentMetric(summary: EvidenceSummary, question: string): boolean {
+  const notes = buildQualityNotes(summary);
+  const text = question.toLowerCase();
+  const conversionsAbsent = notes.some((note) => note.code === "conversions_absent" && note.scope === "file");
+  const revenueAbsent = notes.some((note) => note.code === "revenue_absent" && note.scope === "file");
+  if (conversionsAbsent && /\bconversions?\b|\bcost per conversion\b/.test(text)) {
+    return true;
+  }
+  return revenueAbsent && /\brevenue\b/.test(text);
 }
 
 function questionScope(

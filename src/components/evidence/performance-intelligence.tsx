@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Presentation } from "@/components/shell/view-mode-toggle";
 import { currencySourceLabel, summaryViewModel } from "@/components/evidence/contracts";
+import { QualityNotes } from "@/components/evidence/quality-notes";
 import {
   buildPerformancePanels,
+  summaryReplacementControl,
   idempotencyKeyForSubmission,
   insightForPanel,
   panelLayoutClass,
@@ -28,8 +30,39 @@ import {
   type SummaryPresentation,
   type SummaryRequestSnapshot,
 } from "@/components/evidence/performance-panels";
-import { askMiaQuestionAction, generateMiaSummaryAction } from "@/server/mia/actions";
+import { askMiaQuestionAction, approveQuestionRequestAction, beginSummaryReplacementAction, dispatchApprovedQuestionAction, generateMiaSummaryAction, readLatestQuestionAttemptAction } from "@/server/mia/actions";
 import type { EvidenceSummary } from "@/server/evidence/types";
+
+type QuestionAttemptView = {
+  requestId: string;
+  question: string;
+  state: string;
+  providerRequestId: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  actualCost: string | null;
+  dispatchCount: number | null;
+  maxDispatches: number | null;
+  maxUsd: string | null;
+  experimentStatus: string | null;
+};
+
+type PreparedQuestion = {
+  requestId: string;
+  question: string;
+  approved: boolean;
+};
+
+function preparedFromAttempt(attempt: QuestionAttemptView | null): PreparedQuestion | null {
+  if (!attempt || attempt.state !== "validating") {
+    return null;
+  }
+  return {
+    requestId: attempt.requestId,
+    question: attempt.question,
+    approved: attempt.experimentStatus === "approved" || attempt.experimentStatus === "active",
+  };
+}
 
 export function PerformanceIntelligence({
   evidenceId,
@@ -37,20 +70,26 @@ export function PerformanceIntelligence({
   summaryRequest,
   summaryFailure,
   exchange,
+  questionAttempt,
 }: {
   evidenceId: string;
   summary: EvidenceSummary;
   summaryRequest: SummaryRequestSnapshot | null;
   summaryFailure: string | null;
   exchange: ExchangeSnapshot;
+  questionAttempt: QuestionAttemptView | null;
 }) {
   const built = buildPerformancePanels(summary);
   const model = summaryViewModel(summary);
   const [request, setRequest] = useState(summaryRequest);
   const [failure, setFailure] = useState(summaryFailure);
+  const [prepared, setPrepared] = useState<PreparedQuestion | null>(preparedFromAttempt(questionAttempt));
   const [savedExchange, setSavedExchange] = useState(exchange);
   const [summaryPending, setSummaryPending] = useState(false);
+  const [replacementPending, setReplacementPending] = useState(false);
+  const [previousAttempt, setPreviousAttempt] = useState<{ requestId: string; message: string } | null>(null);
   const generationLock = useRef(false);
+  const replacementLock = useRef(false);
   const status = presentSummary(request, failure, built.panels.map((panel) => panel.id));
 
   async function generateSummary() {
@@ -80,6 +119,38 @@ export function PerformanceIntelligence({
     }
   }
 
+  async function beginReplacement() {
+    if (replacementLock.current || generationLock.current) {
+      return;
+    }
+    replacementLock.current = true;
+    setReplacementPending(true);
+    const prior = request?.state === "refused" && request.renderedText
+      ? { requestId: request.requestId, message: request.renderedText }
+      : null;
+    try {
+      const result = await beginSummaryReplacementAction({ evidenceId });
+      if (result.ok && result.request.requestId !== prior?.requestId) {
+        setPreviousAttempt(prior);
+        setRequest({
+          requestId: result.request.requestId,
+          requestType: result.request.requestType,
+          state: result.request.state,
+          renderedText: result.request.renderedText,
+          failureCategory: result.request.failureCategory,
+          availability: result.request.availability,
+          replacementEligible: false,
+        });
+        setFailure(null);
+      } else if (!result.ok) {
+        setFailure(result.message);
+      }
+    } finally {
+      replacementLock.current = false;
+      setReplacementPending(false);
+    }
+  }
+
   const shared = {
     evidenceId,
     status,
@@ -87,11 +158,17 @@ export function PerformanceIntelligence({
     onExchange: setSavedExchange,
     onGenerateSummary: generateSummary,
     summaryPending,
+    replacementEligible: request?.replacementEligible === true,
+    replacementPending,
+    onBeginReplacement: beginReplacement,
+    previousAttempt,
+    onPrepared: setPrepared,
   };
 
   return (
     <div className="space-y-6">
       <p className="text-sm leading-6 text-muted">{currencySourceLabel(model.currencySource)}</p>
+      <QualityNotes summary={summary} />
       <Presentation
         guided={<PanelList mode="guided" panels={built.panels} modelVersions={null} {...shared} />}
         advanced={
@@ -104,6 +181,13 @@ export function PerformanceIntelligence({
         }
       />
       <LatestExchange exchange={savedExchange} />
+      <QuestionApproval
+        evidenceId={evidenceId}
+        prepared={prepared}
+        attempt={questionAttempt}
+        onApproved={() => setPrepared((current) => current ? { ...current, approved: true } : current)}
+        onAnswer={(next) => setSavedExchange(next)}
+      />
     </div>
   );
 }
@@ -118,6 +202,11 @@ function PanelList({
   onExchange,
   onGenerateSummary,
   summaryPending,
+  replacementEligible,
+  replacementPending,
+  onBeginReplacement,
+  previousAttempt,
+  onPrepared,
 }: {
   mode: "guided" | "advanced";
   panels: PerformancePanel[];
@@ -128,6 +217,11 @@ function PanelList({
   onExchange: (exchange: ExchangeSnapshot) => void;
   onGenerateSummary: () => void;
   summaryPending: boolean;
+  replacementEligible: boolean;
+  replacementPending: boolean;
+  onBeginReplacement: () => void;
+  previousAttempt: { requestId: string; message: string } | null;
+  onPrepared: (question: PreparedQuestion) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -154,9 +248,14 @@ function PanelList({
               status={status}
               summaryPending={summaryPending}
               onGenerateSummary={onGenerateSummary}
+              replacementEligible={replacementEligible}
+              replacementPending={replacementPending}
+              onBeginReplacement={onBeginReplacement}
+              previousAttempt={previousAttempt}
               evidenceId={evidenceId}
               exchange={exchange}
               onExchange={onExchange}
+              onPrepared={onPrepared}
             />
           </div>
         </section>
@@ -171,29 +270,43 @@ function PanelMia({
   status,
   summaryPending,
   onGenerateSummary,
+  replacementEligible,
+  replacementPending,
+  onBeginReplacement,
+  previousAttempt,
   evidenceId,
   exchange,
   onExchange,
+  onPrepared,
 }: {
   panel: PerformancePanel;
   mode: "guided" | "advanced";
   status: SummaryPresentation;
   summaryPending: boolean;
   onGenerateSummary: () => void;
+  replacementEligible: boolean;
+  replacementPending: boolean;
+  onBeginReplacement: () => void;
+  previousAttempt: { requestId: string; message: string } | null;
   evidenceId: string;
   exchange: ExchangeSnapshot;
   onExchange: (exchange: ExchangeSnapshot) => void;
+  onPrepared: (question: PreparedQuestion) => void;
 }) {
   const copy = summaryStatusCopy(status, panel.id);
   const insight = insightForPanel(status, panel.id);
   const canGenerate = status.kind === "initialization_failed"
     || status.kind === "initializing"
     || (status.kind === "awaiting_provider" && status.state === "validating");
+  const replacement = panel.id === "performance_overview" ? summaryReplacementControl(replacementEligible && !canGenerate) : null;
 
   return (
     <div className="min-w-0 space-y-4">
       <div role="status">
         <h3 className="text-sm font-semibold">{copy.title}</h3>
+        {status.kind === "completed" && panel.id === "performance_overview" ? (
+          <p className="mt-1 text-sm leading-6 text-muted">This is the saved summary. Opening this page does not generate a new one. Generate AI Summary appears only when a new attempt is ready.</p>
+        ) : null}
         <p className="mt-1 text-sm leading-6 text-muted">{copy.body}</p>
         {mode === "advanced" && insight
           ? insight.observations.map((observation) => (
@@ -208,7 +321,23 @@ function PanelMia({
         {status.requestId && mode === "advanced" ? (
           <p className="mt-2 text-xs leading-5 text-muted">Shared summary request {status.requestId}</p>
         ) : null}
+        {panel.id === "performance_overview" && previousAttempt && previousAttempt.requestId !== status.requestId ? (
+          <p className="mt-2 text-sm leading-6 text-muted">Previous summary attempt: {previousAttempt.message}</p>
+        ) : null}
       </div>
+      {replacement ? (
+        <div>
+          <p className="text-sm leading-6 text-muted">{replacement.explanation}</p>
+          <button
+            type="button"
+            className="mt-3 rounded-full border border-line px-4 py-2 text-sm font-semibold disabled:opacity-60"
+            onClick={onBeginReplacement}
+            disabled={replacementPending}
+          >
+            {replacementPending ? "Starting a new summary attempt…" : replacement.label}
+          </button>
+        </div>
+      ) : null}
       {canGenerate ? (
         <button
           type="button"
@@ -226,6 +355,7 @@ function PanelMia({
         suggestions={copy.suggestions}
         exchange={exchange}
         onExchange={onExchange}
+        onPrepared={panel.id === "performance_overview" ? onPrepared : undefined}
       />
     </div>
   );
@@ -238,6 +368,7 @@ function PanelQuestion({
   suggestions,
   exchange,
   onExchange,
+  onPrepared,
 }: {
   evidenceId: string;
   panelId: string;
@@ -245,6 +376,7 @@ function PanelQuestion({
   suggestions: string[];
   exchange: ExchangeSnapshot;
   onExchange: (exchange: ExchangeSnapshot) => void;
+  onPrepared?: (question: PreparedQuestion) => void;
 }) {
   const [text, setText] = useState("");
   const [requestState, setRequestState] = useState<QuestionStatus | null>(null);
@@ -264,6 +396,9 @@ function PanelQuestion({
         if (cancelled || !result.ok) {
           return;
         }
+        if (result.request.state === "validating" && onPrepared) {
+          onPrepared({ requestId: result.request.requestId, question: saved.text, approved: false });
+        }
         setRequestState(questionStatus({
           state: result.request.state,
           renderedText: result.request.renderedText,
@@ -274,7 +409,7 @@ function PanelQuestion({
     return () => {
       cancelled = true;
     };
-  }, [evidenceId, storageKey]);
+  }, [evidenceId, onPrepared, storageKey]);
 
   function remember(next: ReturnType<typeof submissionRecord>) {
     window.sessionStorage.setItem(storageKey, serializeSubmission(next));
@@ -322,6 +457,9 @@ function PanelQuestion({
         return;
       }
       onExchange(visibleExchange(exchange, result.exchange, true));
+      if (result.request.state === "validating" && onPrepared) {
+        onPrepared({ requestId: result.request.requestId, question: text.trim(), approved: false });
+      }
       if (status) {
         setRequestState(status);
       }
@@ -366,7 +504,7 @@ function PanelQuestion({
         className="rounded-full bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
         disabled={pending || text.trim().length === 0}
       >
-        {pending ? "Submitting question…" : "Ask MIA"}
+        {pending ? "Checking this question…" : "Review question"}
       </button>
       {error ? <p className="text-sm text-red-800" role="alert">{error}</p> : null}
       {requestState ? (
@@ -393,6 +531,106 @@ function LatestExchange({ exchange }: { exchange: ExchangeSnapshot }) {
       ) : (
         <p className="mt-2 text-sm leading-6 text-muted">No question has been saved for this evidence.</p>
       )}
+    </section>
+  );
+}
+
+function QuestionApproval({
+  evidenceId,
+  prepared,
+  attempt,
+  onApproved,
+  onAnswer,
+}: {
+  evidenceId: string;
+  prepared: PreparedQuestion | null;
+  attempt: QuestionAttemptView | null;
+  onApproved: () => void;
+  onAnswer: (exchange: ExchangeSnapshot) => void;
+}) {
+  const lock = useRef(false);
+  const [pending, setPending] = useState<"approve" | "send" | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [usage, setUsage] = useState(attempt);
+  const visibleUsage = usage && (!prepared || usage.requestId === prepared.requestId) ? usage : null;
+  if (!prepared && !visibleUsage?.actualCost) {
+    return null;
+  }
+  async function approve() {
+    if (!prepared || lock.current || prepared.approved) {
+      return;
+    }
+    lock.current = true;
+    setPending("approve");
+    setFailure(null);
+    try {
+      const result = await approveQuestionRequestAction({ requestId: prepared.requestId });
+      if (result.ok) {
+        onApproved();
+        return;
+      }
+      setFailure(result.message);
+    } finally {
+      lock.current = false;
+      setPending(null);
+    }
+  }
+  async function send() {
+    if (!prepared?.approved || lock.current) {
+      return;
+    }
+    lock.current = true;
+    setPending("send");
+    setFailure(null);
+    try {
+      const result = await dispatchApprovedQuestionAction({ evidenceId, requestId: prepared.requestId });
+      if (!result.ok) {
+        setFailure(result.message);
+        return;
+      }
+      onAnswer(result.exchange);
+      const latest = await readLatestQuestionAttemptAction({ evidenceId });
+      if (latest.ok) {
+        setUsage(latest.attempt);
+      }
+    } finally {
+      lock.current = false;
+      setPending(null);
+    }
+  }
+  return (
+    <section className="rounded-2xl border border-line bg-white p-5 shadow-sm" aria-labelledby="question-approval-title">
+      <h2 id="question-approval-title" className="text-base font-semibold">{prepared ? "Question approval" : "Question usage"}</h2>
+      {prepared ? (
+        <>
+          <dl className="mt-3 space-y-2 text-sm leading-6">
+            <div><dt className="font-semibold">Evidence</dt><dd className="font-mono">{evidenceId}</dd></div>
+            <div><dt className="font-semibold">Question</dt><dd>{prepared.question}</dd></div>
+            <div><dt className="font-semibold">Operation</dt><dd>Ask MIA to answer this question from the saved evidence.</dd></div>
+            <div><dt className="font-semibold">Dispatch limit</dt><dd>1 provider request</dd></div>
+            <div><dt className="font-semibold">Maximum cost</dt><dd>USD 0.00055</dd></div>
+          </dl>
+          <p className="mt-3 text-sm leading-6 text-muted">This approval covers only this question on this evidence. It does not send the question, and it does not approve a later question.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="rounded-full bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" onClick={approve} disabled={pending !== null || prepared.approved}>
+              {pending === "approve" ? "Approving this question…" : prepared.approved ? "Question approved" : "Approve this question"}
+            </button>
+            <button type="button" className="rounded-full border border-line px-4 py-2 text-sm font-semibold disabled:opacity-60" onClick={send} disabled={!prepared.approved || pending !== null}>
+              {pending === "send" ? "Sending question…" : "Send this question"}
+            </button>
+          </div>
+        </>
+      ) : null}
+      {failure ? <p className="mt-3 text-sm text-red-800" role="alert">{failure}</p> : null}
+      {visibleUsage?.actualCost ? (
+        <dl className="mt-4 space-y-1 text-sm leading-6">
+          <div><dt className="inline font-semibold">Recorded cost </dt><dd className="inline">USD {visibleUsage.actualCost}</dd></div>
+          <div><dt className="inline font-semibold">Input tokens </dt><dd className="inline">{visibleUsage.inputTokens ?? "not recorded"}</dd></div>
+          <div><dt className="inline font-semibold">Output tokens </dt><dd className="inline">{visibleUsage.outputTokens ?? "not recorded"}</dd></div>
+          <div><dt className="inline font-semibold">Provider request </dt><dd className="inline font-mono">{visibleUsage.providerRequestId ?? "not recorded"}</dd></div>
+          <div><dt className="inline font-semibold">Dispatches </dt><dd className="inline">{visibleUsage.dispatchCount ?? "not recorded"} of {visibleUsage.maxDispatches ?? 1}</dd></div>
+        </dl>
+      ) : null}
     </section>
   );
 }

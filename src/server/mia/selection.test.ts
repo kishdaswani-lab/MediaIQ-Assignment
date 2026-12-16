@@ -70,19 +70,16 @@ describe("question-specific evidence selection", () => {
     const body = miaModelRequest(selected.packet, selected.question);
     assert.equal(typeof body, "string");
     assert.equal(assessment.withinCeiling, true);
-    assert.equal(assessment.body, 1640);
-    assert.equal(assessment.instructions, 227);
+    assert.ok(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS);
+    assert.ok(assessment.instructions > 227);
     assert.equal(assessment.question, 45);
-    assert.equal(assessment.evidence, 131);
-    assert.equal(assessment.envelope, 1210);
-    assert.equal(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY, 1896);
-    assert.equal(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS, true);
+    assert.ok(assessment.evidence > 131);
     assert.ok(assessment.body <= MIA_MAX_INPUT_TOKENS - MIA_INPUT_FRAMING_UNCERTAINTY);
     const input = JSON.parse(body ?? "").input as string;
     assert.match(input, /period\t2026-11-01\t2026-11-03/);
     assert.match(input, /currencies\tUSD/);
-    assert.match(input, /spend\tfile\t\tUSD/);
-    assert.equal(referenceLines(input).length, 1);
+    assert.match(input, /f\ts:USD/);
+    assert.equal(input.split("\n").filter((line) => /^[fhg]\t/.test(line)).length, 1);
     assert.equal(input.includes("25.30"), false);
     assert.equal(input.includes("Campaign A"), false);
   });
@@ -190,7 +187,7 @@ describe("question-specific evidence selection", () => {
       assert.equal(ambiguous.code, "ambiguous_question");
       assert.equal(ambiguous.message, ambiguousQuestionMessage);
     }
-    const unsupported = selectQuestionContext(evidenceId, scopedSummary(), "Which channel has more spend?");
+    const unsupported = selectQuestionContext(evidenceId, scopedSummary(), "Which channel has more impressions?");
     assert.equal(unsupported.status, "refused");
     if (unsupported.status === "refused") {
       assert.equal(unsupported.code, "unsupported_question");
@@ -198,10 +195,30 @@ describe("question-specific evidence selection", () => {
     }
     const full = buildEvidencePacket(evidenceId, scopedSummary());
     assert.ok(full.available.length > 1);
-    const result = await dispatchQuestion(scopedSummary(), "Which channel has more spend?");
+    const result = await dispatchQuestion(scopedSummary(), "Which channel has more impressions?");
     assert.equal(result.renderedText, unsupportedQuestionMessage);
     assert.equal(JSON.stringify(result).includes("\"metricId\":\"spend\""), false);
     assertSelectionPersisted("unsupported_question");
+  });
+
+  it("selects spend for both channels when the question compares exactly two channels", () => {
+    const summary = scopedSummary();
+    const selected = selectQuestionContext(evidenceId, summary, "Which channel has more spend?");
+    assert.equal(selected.status, "selected");
+    if (selected.status !== "selected") {
+      return;
+    }
+    assert.deepEqual(selected.references.map((fact) => fact.dimensionValue), ["Meta", "Google"]);
+    assert.deepEqual(selected.references.map((fact) => fact.metricId), ["spend", "spend"]);
+    assert.equal(selected.packet.available.length, 2);
+    assert.equal(selected.packet.campaigns.length, 0);
+    const tooMany = scopedSummary();
+    tooMany.channels = [...tooMany.channels, group("Other", "1.00")];
+    const ambiguous = selectQuestionContext(evidenceId, tooMany, "Which platform is delivering more clicks?");
+    assert.equal(ambiguous.status, "refused");
+    if (ambiguous.status === "refused") {
+      assert.equal(ambiguous.code, "ambiguous_question");
+    }
   });
 
   it("refuses a shared channel and campaign name and does not infer an explicit dimension", async () => {
@@ -265,6 +282,7 @@ describe("question-specific evidence selection", () => {
     assert.equal(result.failureCategory, inputLimitMessage);
     assert.match(joined(), /fail_mia_request_before_dispatch/);
     assert.equal(joined().includes("claim_mia_dispatch"), false);
+    assert.equal(joined().includes("authorize_experiment_dispatch"), false);
   });
 
   it("keeps the automatic summary on the full evidence packet", async () => {
@@ -295,8 +313,16 @@ describe("question-specific evidence selection", () => {
     );
     assert.equal(result.state, "completed");
     const input = JSON.parse(summaryBody).input as string;
-    assert.equal(referenceLines(input).length, full.available.length);
+    assert.equal(full.available.every((fact) => representedFact(input, fact.reference)), true);
     assert.ok(full.available.length > 1);
+
+    const wide = buildEvidencePacket(evidenceId, wideSummary());
+    const wideRequest = miaModelRequest(wide, null);
+    assert.equal(wide.campaigns.length, 400);
+    assert.equal(typeof wideRequest, "string");
+    const wideInput = JSON.parse(wideRequest ?? "").input as string;
+    assert.match(wideInput, /O\.campaign/);
+    assert.equal(wideInput.includes("Campaign 0 "), false);
 
     calls.length = 0;
     responses.length = 0;
@@ -308,9 +334,15 @@ describe("question-specific evidence selection", () => {
     useMiaProviderClient(throwingClient(() => {
       called += 1;
     }));
+    const hugeName = `Channel ${"z".repeat(4000)}`;
+    const huge = {
+      ...spendFile(),
+      channels: [group(hugeName, "1.00")],
+      campaigns: [],
+    };
     const oversized = await dispatchValidatedRequest(
       ownerId,
-      identity(wideSummary()),
+      identity(huge),
       request("performance_summary"),
       null,
     );
@@ -318,10 +350,11 @@ describe("question-specific evidence selection", () => {
     assert.equal(oversized.state, "failed");
     assert.equal(oversized.failureCategory, inputLimitMessage);
     assert.equal(joined().includes("claim_mia_dispatch"), false);
+    assert.equal(joined().includes("authorize_experiment_dispatch"), false);
   });
 
   it("leaves the previous exchange untouched when selection refuses or a later attempt fails", async () => {
-    const refused = await dispatchQuestion(scopedSummary(), "Which channel has more spend?");
+    const refused = await dispatchQuestion(scopedSummary(), "Which channel has more impressions?");
     assert.equal(refused.state, "refused");
     assertSelectionPersisted("unsupported_question");
     assert.equal(joined().includes("latest_question"), false);
@@ -355,8 +388,33 @@ describe("question-specific evidence selection", () => {
   });
 });
 
-function referenceLines(input: string): string[] {
-  return input.split("\n").filter((line) => /^[a-z_]+\t(file|channel|campaign)\t/.test(line));
+function representedFact(
+  input: string,
+  reference: { metricId: string; dimension: string; dimensionValue: string; unit: string },
+): boolean {
+  const prefix = reference.dimension === "file" ? "f" : reference.dimension === "channel" ? "h" : "g";
+  const codes: Record<string, string> = {
+    impressions: "i",
+    clicks: "k",
+    conversions: "n",
+    ctr: "t",
+    spend: "s",
+    revenue: "r",
+    cpc: "c",
+    cost_per_conversion: "p",
+    revenue_per_spend: "m",
+  };
+  const token = `${codes[reference.metricId]}:${reference.unit}`;
+  return input.split("\n").some((line) => {
+    if (!line.startsWith(`${prefix}\t`)) {
+      return false;
+    }
+    const cells = line.split("\t");
+    if (reference.dimension !== "file" && cells[1] !== reference.dimensionValue) {
+      return false;
+    }
+    return cells.includes(token);
+  });
 }
 
 function assertSelectionPersisted(code: SelectionRefusalCode): void {
@@ -364,6 +422,7 @@ function assertSelectionPersisted(code: SelectionRefusalCode): void {
   assert.ok(persisted);
   assert.equal(persisted.values[2], code);
   assert.equal(joined().includes("claim_mia_dispatch"), false);
+    assert.equal(joined().includes("authorize_experiment_dispatch"), false);
   assert.equal(joined().includes("record_mia_attempt_outcome"), false);
   assert.equal(calls.some((call) => call.text.includes("refuse_validated_mia_question")), false);
 }

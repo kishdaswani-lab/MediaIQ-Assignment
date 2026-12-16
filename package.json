@@ -7,7 +7,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import ./src/server/evidence/register-test-hook.mjs --experimental-strip-types --test src/server/auth/policy.test.ts src/server/auth/audit-signature.test.ts src/server/auth/writer.test.ts src/server/auth/security-migration.test.ts src/server/evidence/evidence.test.ts src/server/evidence/actions.test.ts src/server/evidence/service.test.ts src/server/evidence/pool.test.ts src/components/evidence/evidence-ui.test.ts src/components/evidence/performance-panels.test.ts src/server/mia/engine.test.ts src/server/mia/selection.test.ts src/server/mia/provider.test.ts src/server/mia/provider-transport.test.ts src/server/mia/mia.test.ts src/components/reservations/reservation-release.test.ts src/server/ops/ops.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test:role-transition": "node scripts/role-transition-database.mjs",
+    "test:persistence": "node scripts/persistence-contract-database.mjs",
+    "test:reservation-release": "node scripts/reservation-release-database.mjs",
+    "test:refusal-exchange": "node scripts/refusal-exchange-database.mjs",
+    "test:experiment-guardrail": "node scripts/experiment-guardrail-database.mjs",
+    "test:harbor-experiment": "node scripts/harbor-experiment-database.mjs",
+    "test:summary-experiment": "node scripts/summary-experiment-database.mjs",
+    "test:summary-attempt": "node scripts/summary-attempt-database.mjs",
+    "test:delivery-state": "node scripts/delivery-state-database.mjs",
+    "test:multi-experiment": "node scripts/multi-experiment-database.mjs",
+    "test:acceptance": "node scripts/acceptance-verification.mjs",
+    "test": "node --import ./src/server/evidence/register-test-hook.mjs --experimental-strip-types --test src/server/auth/policy.test.ts src/server/auth/audit-signature.test.ts src/server/auth/writer.test.ts src/server/auth/security-migration.test.ts src/server/auth/role-transition-migration.test.ts src/server/evidence/evidence.test.ts src/server/evidence/actions.test.ts src/server/evidence/service.test.ts src/server/evidence/pool.test.ts src/components/evidence/evidence-ui.test.ts src/components/evidence/performance-panels.test.ts src/server/mia/engine.test.ts src/server/mia/empty-facts.test.ts src/server/mia/answer-lifecycle.test.ts src/server/mia/quality-budget.test.ts src/server/mia/response-reliability.test.ts src/server/mia/selection.test.ts src/server/mia/provider.test.ts src/server/mia/provider-transport.test.ts src/server/mia/persistence-contract.test.ts src/server/mia/reservation-release-response.test.ts src/server/mia/mia.test.ts src/server/mia/harbor-experiment.test.ts src/server/mia/summary-document.test.ts src/server/mia/ask-mia-core.test.ts src/server/mia/summary-readiness.test.ts src/server/mia/summary-attempt.integration.test.ts src/server/mia/bounded-summary-experiment.test.ts src/server/mia/bounded-question-experiment.test.ts src/server/mia/question-request-approval.test.ts src/server/mia/transport-classification.test.ts src/server/mia/local-trust-fixture.test.ts src/server/mia/decimal-amount.test.ts src/server/mia/session-path.test.ts src/components/reservations/reservation-release.test.ts src/server/ops/ops.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

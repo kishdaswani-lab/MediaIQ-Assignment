@@ -58,7 +58,7 @@ Evidence deletion does not write an authentication audit event. The five MIA req
 
 ## Screenshot index
 
-Copies used for submission are in `docs/submission/evidence/`. Each copy matches the original capture byte for byte. The originals remain in `C:\Users\Kish\AppData\Local\Temp\cursor\screenshots\`. None shows a password, TOTP secret, connection string, or provider key. Captions and limitations are in `docs/submission/evidence/index.md`.
+Copies used for submission are in `docs/submission/evidence/`. Each copy matches the original capture byte for byte. The originals remain in `a local temporary file (cursor\screenshots\)`. None shows a password, TOTP secret, connection string, or provider key. Captions and limitations are in `docs/submission/evidence/index.md`.
 
 | File | What it supports |
 | --- | --- |
@@ -74,7 +74,7 @@ Copies used for submission are in `docs/submission/evidence/`. Each copy matches
 | `mediaiq-demo-10-deleted-library.png` | “The evidence was deleted.” and an empty library for the demonstration account. |
 | `mediaiq-demo-11-deleted-missing.png` | The deleted address shows “The evidence was not found.” |
 
-Submission copies: `docs/submission/evidence/`. Originals: `C:\Users\Kish\AppData\Local\Temp\cursor\screenshots\`.
+Submission copies: `docs/submission/evidence/`. Originals: `a local temporary file (cursor\screenshots\)`.
 
 ## Checks run for this closeout
 

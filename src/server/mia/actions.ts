@@ -5,8 +5,9 @@ import { randomUUID } from "node:crypto";
 import { currentSession, evidenceOperations } from "@/server/evidence/action-dependencies";
 import type { EvidenceDetail } from "@/server/evidence/service";
 import { miaOperations } from "./dependencies";
+import { HARBOR_EXPERIMENT_EVIDENCE_ID, HARBOR_EXPERIMENT_OWNER_ID } from "./harbor-experiment";
 import { miaQuestionOctets, MIA_QUESTION_MAX_OCTETS } from "./fingerprint";
-import { MiaServiceError, reservationReleaseReason, type EligibleReservation, type MiaContext, type MiaQuestionRecord, type MiaRequestRecord, type ReservationReconciliation } from "./service";
+import { MiaServiceError, reservationReleaseReason, type EligibleReservation, type HarborExperimentApproval, type MiaContext, type MiaQuestionRecord, type MiaRequestRecord, type ReservationReconciliation } from "./service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalidRequestMessage = "The MIA request is not valid.";
@@ -15,8 +16,9 @@ const unavailableMessage = "The MIA request could not be completed.";
 
 export type MiaActionFailure = {
   ok: false;
-  kind: "validation" | "not_found" | "conflict" | "unavailable";
+  kind: "validation" | "not_found" | "conflict" | "unavailable" | "unconfirmed";
   message: string;
+  unconfirmed?: boolean;
 };
 
 export type InitializeMiaSummaryResult =
@@ -54,6 +56,24 @@ export async function initializeMiaSummaryAction(input: unknown): Promise<Initia
   }
 }
 
+export async function beginSummaryReplacementAction(input: unknown): Promise<InitializeMiaSummaryResult> {
+  const snapshot = await currentSession();
+  const evidenceId = evidenceIdFrom(input);
+  if (!evidenceId || evidenceId === HARBOR_EXPERIMENT_EVIDENCE_ID) {
+    return notFound();
+  }
+  try {
+    const evidence = await evidenceOperations().readEvidence(snapshot.userId, evidenceId);
+    if (!evidence) {
+      return notFound();
+    }
+    const request = await miaOperations().beginSummaryReplacement(snapshot.userId, evidenceIdentity(evidence));
+    return { ok: true, evidenceSaved: true, request };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
 export async function generateMiaSummaryAction(input: unknown): Promise<InitializeMiaSummaryResult> {
   const snapshot = await currentSession();
   const evidenceId = evidenceIdFrom(input);
@@ -77,6 +97,188 @@ export async function generateMiaSummaryAction(input: unknown): Promise<Initiali
   }
 }
 
+export type ApproveHarborExperimentResult =
+  | ({ ok: true } & HarborExperimentApproval)
+  | MiaActionFailure;
+
+export async function approveBoundedSummaryExperimentAction(input: unknown): Promise<ApproveHarborExperimentResult> {
+  const snapshot = await currentSession();
+  const evidenceId = evidenceIdFrom(input);
+  if (!evidenceId || evidenceId === HARBOR_EXPERIMENT_EVIDENCE_ID) {
+    return notFound();
+  }
+  const evidence = await evidenceOperations().readEvidence(snapshot.userId, evidenceId);
+  if (!evidence) {
+    return notFound();
+  }
+  try {
+    const approval = await miaOperations().approveBoundedSummaryExperiment(snapshot.userId, evidenceId);
+    if (approval.resultCode !== "approved" && approval.resultCode !== "already_approved") {
+      return notFound();
+    }
+    return { ok: true, ...approval };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
+export async function approveBoundedQuestionExperimentAction(input: unknown): Promise<ApproveHarborExperimentResult> {
+  const snapshot = await currentSession();
+  const evidenceId = evidenceIdFrom(input);
+  if (!evidenceId || evidenceId === HARBOR_EXPERIMENT_EVIDENCE_ID) {
+    return notFound();
+  }
+  const evidence = await evidenceOperations().readEvidence(snapshot.userId, evidenceId);
+  if (!evidence) {
+    return notFound();
+  }
+  try {
+    const approval = await miaOperations().approveBoundedQuestionExperiment(snapshot.userId, evidenceId);
+    if (approval.resultCode !== "approved" && approval.resultCode !== "already_approved") {
+      return notFound();
+    }
+    return { ok: true, ...approval };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
+export async function approveHarborExperimentAction(): Promise<ApproveHarborExperimentResult> {
+  const snapshot = await currentSession();
+  if (snapshot.userId !== HARBOR_EXPERIMENT_OWNER_ID) {
+    return notFound();
+  }
+  const evidence = await evidenceOperations().readEvidence(snapshot.userId, HARBOR_EXPERIMENT_EVIDENCE_ID);
+  if (!evidence) {
+    return notFound();
+  }
+  try {
+    const approval = await miaOperations().approveHarborExperiment(snapshot.userId);
+    if (approval.resultCode !== "approved" && approval.resultCode !== "already_approved") {
+      return notFound();
+    }
+    return { ok: true, ...approval };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
+export async function approveQuestionRequestAction(input: unknown): Promise<
+  | { ok: true; resultCode: string; question: string | null; dispatchCount: number | null }
+  | MiaActionFailure
+> {
+  const snapshot = await currentSession();
+  const requestId = requestIdFrom(input);
+  if (!requestId) {
+    return validation(invalidRequestMessage);
+  }
+  try {
+    const approval = await miaOperations().approveQuestionRequest(snapshot.userId, requestId);
+    if (approval.resultCode === "owner_mismatch" || approval.resultCode === "not_found" || approval.resultCode === "historical_evidence") {
+      return notFound();
+    }
+    if (approval.resultCode !== "approved" && approval.resultCode !== "already_approved") {
+      return { ok: false, kind: "conflict", message: "This question cannot be approved." };
+    }
+    return {
+      ok: true,
+      resultCode: approval.resultCode,
+      question: approval.question,
+      dispatchCount: approval.dispatchCount,
+    };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
+export async function dispatchApprovedQuestionAction(input: unknown): Promise<AskMiaQuestionResult> {
+  const snapshot = await currentSession();
+  const evidenceId = evidenceIdFrom(input);
+  const requestId = requestIdFrom(input);
+  if (!evidenceId || !requestId) {
+    return validation(invalidRequestMessage);
+  }
+  try {
+    const evidence = await evidenceOperations().readEvidence(snapshot.userId, evidenceId);
+    if (!evidence) {
+      return notFound();
+    }
+    const stored = await miaOperations().readOwnedQuestionRequest(snapshot.userId, evidenceId, requestId);
+    if (!stored) {
+      return notFound();
+    }
+    const identity = evidenceIdentity(evidence);
+    const current = await miaOperations().readMiaContext(snapshot.userId, evidence.id);
+    const exchange = current?.exchange ?? { question: null, answer: null, exchangedAt: null };
+    if (stored.state !== "validating") {
+      return {
+        ok: true,
+        evidenceSaved: true,
+        request: {
+          requestId,
+          requestType: "evidence_question",
+          state: stored.state,
+          resultCode: "unchanged",
+          availability: stored.state === "refused" ? "refused" : "awaiting_provider",
+          renderedText: exchange.question === stored.question ? exchange.answer : null,
+          failureCategory: null,
+          createdAt: null,
+          completedAt: null,
+          classification: null,
+        },
+        exchange,
+      };
+    }
+    const request = await miaOperations().dispatchValidatedRequest(
+      snapshot.userId,
+      identity,
+      {
+        requestId,
+        requestType: "evidence_question",
+        state: "validating",
+        resultCode: "unchanged",
+        availability: "awaiting_provider",
+        renderedText: null,
+        failureCategory: null,
+        createdAt: null,
+        completedAt: null,
+        classification: null,
+      },
+      stored.question,
+    );
+    const context = await miaOperations().readMiaContext(snapshot.userId, evidence.id);
+    return {
+      ok: true,
+      evidenceSaved: true,
+      request,
+      exchange: context?.exchange ?? { question: null, answer: null, exchangedAt: null },
+    };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
+export async function readLatestQuestionAttemptAction(input: unknown): Promise<
+  | { ok: true; attempt: Awaited<ReturnType<ReturnType<typeof miaOperations>["readLatestQuestionAttempt"]>> }
+  | MiaActionFailure
+> {
+  const snapshot = await currentSession();
+  const evidenceId = evidenceIdFrom(input);
+  if (!evidenceId) {
+    return validation(invalidRequestMessage);
+  }
+  try {
+    const evidence = await evidenceOperations().readEvidence(snapshot.userId, evidenceId);
+    if (!evidence) {
+      return notFound();
+    }
+    const attempt = await miaOperations().readLatestQuestionAttempt(snapshot.userId, evidenceId);
+    return { ok: true, attempt };
+  } catch (error) {
+    return serviceFailure(error);
+  }
+}
+
 export async function askMiaQuestionAction(input: unknown): Promise<AskMiaQuestionResult> {
   const snapshot = await currentSession();
   const evidenceId = evidenceIdFrom(input);
@@ -94,15 +296,12 @@ export async function askMiaQuestionAction(input: unknown): Promise<AskMiaQuesti
     if (!evidence) {
       return notFound();
     }
-    const opened = await miaOperations().openEvidenceQuestion(
+    const request = await miaOperations().openEvidenceQuestion(
       snapshot.userId,
       evidenceIdentity(evidence),
       question,
       idempotencyKey ?? randomUUID(),
     );
-    const request = opened.state === "validating" && opened.availability !== "refused"
-      ? await miaOperations().dispatchValidatedRequest(snapshot.userId, evidenceIdentity(evidence), opened, question)
-      : opened;
     const context = await miaOperations().readMiaContext(snapshot.userId, evidence.id);
     return {
       ok: true,
@@ -255,6 +454,9 @@ function serviceFailure(error: unknown): MiaActionFailure {
     }
     if (error.kind === "invalid") {
       return { ok: false, kind: "validation", message: error.message };
+    }
+    if (error.kind === "unconfirmed") {
+      return { ok: false, kind: "unconfirmed", message: error.message, unconfirmed: true };
     }
   }
   return { ok: false, kind: "unavailable", message: unavailableMessage };

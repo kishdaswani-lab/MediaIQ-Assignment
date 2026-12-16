@@ -14,7 +14,7 @@ CSV rules follow the register: real `YYYY-MM-DD` dates, approved headers, UTF-8,
 
 Evidence belongs to the authenticated user. Reads, questions, and deletes must filter by that owner. Deletion removes source text, summary, and the latest exchange together, and the screen claims success only after the database confirms it. The label is `Delete evidence`. The confirmation is `Delete this evidence permanently? This cannot be undone.` Do not change the authentication audit for deletion.
 
-MIA does not receive the CSV. The server renders numbers from stored evidence. A recommendation request is refused. Do not describe a provider-pending state as an answer. Do not add a provider key, select a production model, or make a live provider call unless the owner explicitly authorizes it. The quality-notes packet gap is known. Do not claim it is fixed, and do not close it unless the owner authorizes that code change.
+MIA does not receive the CSV. The server renders numbers from stored evidence. A recommendation request is refused. Do not describe a provider-pending state as an answer. Do not add a provider key, select a production model, or make a live provider call unless the owner explicitly authorizes it. Quality notes come from the saved summary. The evidence page shows those notes. The model text uses the short tokens, and the instructions name them. Do not drop a note silently to fit the input ceiling.
 
 `GET /api/health` reports process liveness only. Do not add database, authentication, or provider details to that response. Do not lift the production refusal of `MEDIAIQ_EVIDENCE_DATABASE_URL` without explicit approval.
 
