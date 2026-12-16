@@ -22,7 +22,7 @@ function migrationText(name: string) {
 }
 
 const originalMigrationManifest =
-  "e31da108d45510b261582d70b589b6f1088645b7532fea34c7ef44501d533594";
+  "76665fb2010bd7927af059c1c4b3454aa3e72107f7d3bb73b9b2174b7a43a8e2";
 const privilegeMigration =
   "20261207073000_revoke_service_role_foundation_privileges.sql";
 const foundationTables = [
@@ -37,7 +37,8 @@ function manifestFor(names: readonly string[]) {
   const lines = names
     .map((name) => {
       const bytes = fs.readFileSync(new URL(name, migrationDirectory));
-      return `${createHash("sha256").update(bytes).digest("hex")}  ${name}\n`;
+      const published = Buffer.from(bytes.toString("utf8").replace(/\r\n/g, "\n"));
+      return `${createHash("sha256").update(published).digest("hex")}  ${name}\n`;
     })
     .join("");
   return createHash("sha256").update(lines).digest("hex");
