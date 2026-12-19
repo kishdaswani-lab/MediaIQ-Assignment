@@ -7,6 +7,11 @@ import {
   signAuditPayload,
 } from "@/server/auth/audit-signature";
 import { clientRateLimitIdentity, isVercelDeployment } from "@/server/auth/policy";
+import {
+  classifyThrottleError,
+  logRateLimitDenial,
+  rateLimitPepperConfigured,
+} from "@/server/auth/rate-limit-diagnostics";
 import { createSupabase } from "@/server/auth/session";
 import { securitySql } from "@/server/auth/writer";
 
@@ -78,11 +83,16 @@ function accountHash(value: string): string | null {
   const pepper = process.env.MEDIAIQ_RATE_LIMIT_PEPPER;
   const normalized = value.normalize("NFKC").trim().toLowerCase();
 
-  if (!pepper || !normalized) {
+  if (typeof pepper !== "string" || !rateLimitPepperConfigured(pepper) || !normalized) {
     return null;
   }
 
   return createHmac("sha256", pepper).update(normalized).digest("hex");
+}
+
+function denyAttempt(reason: Parameters<typeof logRateLimitDenial>[0], action: string): AttemptGate {
+  logRateLimitDenial(reason, action);
+  return { allowed: false, retryAfterSeconds: 60 };
 }
 
 export async function consumeSecurityAttempt(
@@ -92,8 +102,15 @@ export async function consumeSecurityAttempt(
   const hashes = accounts.map(accountHash);
   const { ip } = await requestSubject();
 
-  if (!ip || hashes.some((hash) => hash === null)) {
-    return { allowed: false, retryAfterSeconds: 60 };
+  if (!ip) {
+    return denyAttempt("missing_client_ip", action);
+  }
+
+  if (
+    !rateLimitPepperConfigured(process.env.MEDIAIQ_RATE_LIMIT_PEPPER) ||
+    hashes.some((hash) => hash === null)
+  ) {
+    return denyAttempt("missing_rate_limit_pepper", action);
   }
 
   try {
@@ -108,7 +125,11 @@ export async function consumeSecurityAttempt(
     const result = rows[0]?.result;
 
     if (!result) {
-      return { allowed: false, retryAfterSeconds: 60 };
+      return denyAttempt("throttle_function_failed", action);
+    }
+
+    if (result.allowed !== true) {
+      logRateLimitDenial("rate_limited", action);
     }
 
     return {
@@ -116,8 +137,8 @@ export async function consumeSecurityAttempt(
       retryAfterSeconds:
         typeof result.retry_after_seconds === "number" ? result.retry_after_seconds : 60,
     };
-  } catch {
-    return { allowed: false, retryAfterSeconds: 60 };
+  } catch (error) {
+    return denyAttempt(classifyThrottleError(error), action);
   }
 }
 
