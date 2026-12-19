@@ -39,7 +39,7 @@ MIA is implemented. A supported question is sent only when a provider client exi
 
 ## Deployment status
 
-There is no verified live URL. Vercel is the selected host. The repository is not linked to a Vercel project, and this tree has not been deployed. Evidence and Ask MIA use the signed-in Supabase session. They do not use `MEDIAIQ_EVIDENCE_DATABASE_URL`, and that variable stays refused in production and preview. A hosted deployment still needs the unpublished migration history, the server environment in [docs/submission/vercel-environment-checklist.md](docs/submission/vercel-environment-checklist.md), and owner approval before any hosted database change. The milestone record is [docs/submission/milestone-55-vercel-deployment-and-academic-acceptance.md](docs/submission/milestone-55-vercel-deployment-and-academic-acceptance.md).
+There is no verified live URL. Vercel is the selected host. The repository is not linked to a Vercel project, and this tree has not been deployed. Evidence and Ask MIA use the signed-in Supabase session. They do not use `MEDIAIQ_EVIDENCE_DATABASE_URL`, and that variable stays refused in production and preview. The academic database is `mediaiq-academic`. See [docs/submission/academic-deployment-recommendation.md](docs/submission/academic-deployment-recommendation.md). Deployment still needs separate owner approval. The current readiness record is [docs/submission/academic-hosted-readiness.md](docs/submission/academic-hosted-readiness.md).
 
 `GET /api/health` reports process liveness only. Saved AI usage and cost appear on the evidence page after a real send. Those checks are not an external uptime monitor.
 
@@ -54,12 +54,14 @@ There is no verified live URL. Vercel is the selected host. The repository is no
 - [Checklist](docs/submission/submission-checklist.md)
 - [Evaluator runbook](docs/submission/mediaiq-evaluator-runbook.md)
 - [Vercel environment checklist](docs/submission/vercel-environment-checklist.md)
+- [Academic deployment recommendation](docs/submission/academic-deployment-recommendation.md)
+- [Academic hosted readiness](docs/submission/academic-hosted-readiness.md)
 - [Two-minute demo script](docs/submission/two-minute-demo-script.md)
 - [Reflection](docs/submission/reflection.md)
 
 ## GitHub Actions
 
-The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. Node.js 24 matches the type-stripping flag used by `npm test`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. The run for `ddbe6a5` completed successfully: [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688). Earlier runs on Node.js 20 exited before the suite started.
+The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. Node.js 24 matches the type-stripping flag used by `npm test`. The build uses public placeholder Supabase values. It does not deploy and it does not call a model provider. The run for `d7d9b7b` completed successfully: [CI run 49798191749](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/49798191749).
 
 ## Implemented walkthrough
 
@@ -104,14 +106,19 @@ The application refuses `MEDIAIQ_EVIDENCE_DATABASE_URL` when `NODE_ENV` is `prod
 
 ## Automated validation
 
-Recorded for this submission. The same commands were run again on 5 December 2026 while publishing the repository:
+Public repository: [https://github.com/kishdaswani-lab/MediaIQ-Assignment](https://github.com/kishdaswani-lab/MediaIQ-Assignment).
 
-- `npm test`: 202 tests passed, 34 suites, zero failures.
-- `npm run lint`: passed with no findings.
+Recorded again on 19 December 2026 on the local working tree with the untracked leftover scripts still present:
+
+- `npm test`: 316 tests, 314 passed, 0 failed, 2 skipped.
+- `npm run lint`: passed.
 - `npx next typegen`: passed.
 - `npx tsc --noEmit`: passed.
+- `npm run build`: passed.
 
-`npm run build` passed. Next.js 16.4.6 completed the production build, its TypeScript check passed, and it generated 22 static pages. The only reported warning was npm's `Unknown env config "devdir"`. No application build errors were reported. This local build does not validate deployment, hosted Supabase, production credentials, or production database security.
+The two skipped tests are live database cases that stay skipped unless their disposable URLs are set. The leftover scripts remain untracked and are excluded from lint and TypeScript. Those leftovers are not on GitHub `main`.
+
+The 19 December 2026 production build generated 23 pages. This local build does not validate deployment, hosted Supabase, production credentials, or production database security.
 
 A signed-in browser walkthrough on `http://127.0.0.1:3000` verified upload, whole-file rejection, exact decimal display in Guided and Advanced views, the owner-scoped library, a provider-free pending question, recommendation refusal, and deletion of that demonstration evidence. The recorded evidence index is `docs/submission/local-demonstration-closeout.md`. Later, the Harbor experiment recorded two live answers and one rejected summary. Those results are in `docs/submission/milestone-39-controlled-live-mia-validation.md`. Milestone 40 does not add another live call. The evidence page lists quality notes from the saved summary. The model packet sends those notes as short tokens and names the tokens in the instructions. It does not send the CSV.
 

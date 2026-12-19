@@ -6,6 +6,11 @@
 -- Schema CREATE is granted for this migration and revoked after the role reset.
 -- The backfill uses the existing session-owner check. It does not delete a row.
 
+grant usage, create on schema public to mediaiq_evidence_owner;
+grant usage, create on schema private to mediaiq_evidence_owner;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+
 select pg_catalog.set_config(
   'mediaiq.summary_backfill_owners',
   coalesce((
@@ -19,11 +24,6 @@ select pg_catalog.set_config(
   ), ''),
   true
 );
-
-grant usage, create on schema public to mediaiq_evidence_owner;
-grant usage, create on schema private to mediaiq_evidence_owner;
-grant mediaiq_evidence_owner to current_user with set true, inherit false;
-set role mediaiq_evidence_owner;
 
 alter table private.mia_request
   add column attempt_open boolean not null default false;
@@ -536,6 +536,7 @@ reset role;
 
 revoke create on schema public from mediaiq_evidence_owner;
 revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;
 
 -- Rollback, not executed:
 -- Drop the public and private replacement functions.

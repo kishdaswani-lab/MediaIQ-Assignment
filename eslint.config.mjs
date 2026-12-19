@@ -21,6 +21,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "supabase/.temp/**",
     "src/server/mia/summary-ceiling.check.ts",
+    "scripts/m26-preflight-temp.mts",
+    "scripts/m36-local-refusal.mjs",
+    "scripts/_m47-build-apply.mjs",
   ]),
 ]);
 

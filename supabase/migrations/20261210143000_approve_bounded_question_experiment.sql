@@ -3,6 +3,11 @@
 -- the provider, model, endpoint, dispatch count, USD cap, or question.
 -- This file does not insert a row. It does not alter a completed or stopped experiment.
 
+grant usage, create on schema public to mediaiq_evidence_owner;
+grant usage, create on schema private to mediaiq_evidence_owner;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+
 alter table private.mia_experiment
   add column permitted_question text;
 
@@ -206,3 +211,8 @@ grant execute on function public.approve_bounded_question_experiment(uuid) to au
 alter function private.approve_bounded_question_experiment(uuid) owner to mediaiq_evidence_owner;
 alter function public.approve_bounded_question_experiment(uuid) owner to mediaiq_evidence_owner;
 alter function private.enforce_permitted_question() owner to mediaiq_evidence_owner;
+
+reset role;
+revoke create on schema public from mediaiq_evidence_owner;
+revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;

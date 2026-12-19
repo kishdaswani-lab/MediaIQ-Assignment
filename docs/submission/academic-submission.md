@@ -32,7 +32,7 @@ Automated tests cover additional parser, calculation, authorization, and mocked 
 
 ## What remains outside the demonstration
 
-A live provider answer, a live follow-up, hosted database operation, and deployment were not demonstrated. The approved model packet includes quality notes. The current packet builder does not add that block. The screen still shows omission reasons. Production privilege decisions in the PostgreSQL baseline remain open. The full platform remains future direction.
+Later local demonstrations generated a saved AI Summary and a comparative Ask MIA answer from Harbor evidence. Those results are local. The academic database has the application schema. Hosted deployment and a live URL were not demonstrated. Quality notes come from the saved summary, appear on the evidence page, and are sent to the model as short tokens. Production privilege decisions in the PostgreSQL baseline remain open. The full platform remains future direction.
 
 ## How to read the package
 
@@ -47,3 +47,4 @@ A live provider answer, a live follow-up, hosted database operation, and deploym
 9. `provider-comparison.md` and `provider-architecture.md` before a provider decision.
 10. `production-release-gates.md` for what still blocks deployment.
 11. `submission-checklist.md` for the review state.
+12. `academic-deployment-recommendation.md` and `academic-hosted-readiness.md` for the academic hosting path.

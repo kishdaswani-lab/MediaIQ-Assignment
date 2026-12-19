@@ -4,6 +4,12 @@
 -- Applying it requires a separate owner approval. Milestone 37 does not apply it
 -- to the established assignment database.
 
+grant usage, create on schema public to mediaiq_evidence_owner;
+grant usage, create on schema private to mediaiq_evidence_owner;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+grant trigger on table private.mia_usage to mediaiq_evidence_owner;
+
 create table private.mia_experiment (
   id uuid primary key,
   owner_id uuid not null,
@@ -536,3 +542,9 @@ alter table private.mia_experiment_dispatch owner to mediaiq_evidence_owner;
 alter function private.stop_experiment_after_usage() owner to mediaiq_evidence_owner;
 alter function private.authorize_experiment_dispatch(uuid, uuid) owner to mediaiq_evidence_owner;
 alter function public.authorize_experiment_dispatch(uuid) owner to mediaiq_evidence_owner;
+
+revoke trigger on table private.mia_usage from mediaiq_evidence_owner;
+reset role;
+revoke create on schema public from mediaiq_evidence_owner;
+revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;

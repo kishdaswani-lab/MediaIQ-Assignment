@@ -4,6 +4,10 @@
 -- refusal onto the evidence exchange. It does not change ownership, grants,
 -- reservation tables, or historical rows.
 
+grant create on schema private to mediaiq_evidence_owner;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+
 create or replace function private.refuse_validated_mia_question(
   p_owner_id uuid,
   p_evidence_id uuid,
@@ -119,3 +123,7 @@ comment on function private.refuse_validated_mia_question(uuid, uuid, uuid, text
 
 alter function private.refuse_validated_mia_question(uuid, uuid, uuid, text)
   owner to mediaiq_evidence_owner;
+
+reset role;
+revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;

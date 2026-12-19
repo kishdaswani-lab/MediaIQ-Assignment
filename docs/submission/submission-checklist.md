@@ -13,7 +13,7 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Traceability | VERIFIED COMPLETE | `traceability.md`. |
 | Agent instructions | VERIFIED COMPLETE | `AGENTS.md`, `.cursorrules`. |
 | README for a public clone | VERIFIED COMPLETE | Repository `README.md`. |
-| GitHub Actions run on Node.js 24 | VERIFIED COMPLETE | [CI run 47531648688](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531648688) for `ddbe6a5` and [CI run 47531898707](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/47531898707) for `d637aca`: test, lint, typegen, TypeScript, and build all succeeded. Earlier Node.js 20 runs failed before the suite started. |
+| GitHub Actions run on Node.js 24 | VERIFIED COMPLETE | [CI run 49798191749](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/49798191749) for `d7d9b7b` succeeded: secret scan, tests, lint, typegen, TypeScript, and build. Earlier Node.js 20 runs failed before the suite started. |
 | Meaningful commits on `main` | VERIFIED COMPLETE | At least five. `git log --oneline` is the current count. |
 | Live URL | OUTSTANDING | No verified deployment. See `milestone-55-vercel-deployment-and-academic-acceptance.md`. |
 | Hosted environment variables | OUTSTANDING | Not set by this repository. |
@@ -26,6 +26,6 @@ Updated for the repository publication milestone. Status labels: VERIFIED COMPLE
 | Two-minute recording | OUTSTANDING | `two-minute-demo-script.md` is a script. No recording file exists. |
 | One-page reflection | PARTIALLY COMPLETE | `reflection.md` is written. It does not claim a deployment. |
 | v2 GitHub issue | OUTSTANDING | `v2-issue-draft.md` is a draft. It has not been filed. |
-| Production database approval | OUTSTANDING | Baseline remains not approved for production deployment. The readiness package recommends conditional go and does not authorize the hosted push. See `hosted-database-migration-readiness.md` and `production-approval-checklist.md`. |
+| Academic database path | PARTIALLY COMPLETE | `mediaiq-academic` has 37 applied migrations. See `academic-hosted-readiness.md`. Vercel, secrets, Auth redirects, the provider-approval row, and the price card remain outstanding. |
 
 Do not mark a row complete because a local file describes it. Deployment, live AI, the recording, the reflection, and the v2 issue stay outstanding until direct evidence exists.

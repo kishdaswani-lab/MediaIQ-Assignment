@@ -483,6 +483,7 @@ reset role;
 
 revoke create on schema public from mediaiq_evidence_owner;
 revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;
 
 -- Rollback, not executed:
 -- Drop the public and private approval and read functions.

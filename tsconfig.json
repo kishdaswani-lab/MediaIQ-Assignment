@@ -42,6 +42,7 @@
     "src/server/auth/audit-signature.test.ts",
     "src/server/auth/writer.test.ts",
     "src/server/evidence/evidence.test.ts",
-    "src/server/mia/summary-ceiling.check.ts"
+    "src/server/mia/summary-ceiling.check.ts",
+    "scripts/m26-preflight-temp.mts"
   ]
 }

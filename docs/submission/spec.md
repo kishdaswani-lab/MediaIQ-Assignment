@@ -17,6 +17,7 @@ This is the Monday Campaign Evidence Explainer only. The four intelligence pilla
 | 5 December 2026 | Production-readiness review. The register was not changed. | No product rule changed. `/api/health` reports process liveness only. Security headers were added. The evidence connection remains refused in production and preview. The quality-notes gap remains open. Database promotion remains unapproved. |
 | 5 December 2026 | Option B identity implementation. The register was not changed. | Owner-scoped database calls use the verified Supabase session and `auth.uid()`. The quality-notes gap remains open. No hosted migration, live provider answer, or deployment was performed. |
 | 9 December 2026 | Quality-note closure review. The register was not changed. | The packet and the evidence page use the same saved-summary notes. The model text keeps the short tokens, and the instructions name each token. Campaign detail that does not fit the existing input ceiling is marked omitted. No live provider request was made. |
+| 19 December 2026 | Academic assignment review against the current local application. The register was not changed. | Evidence and MIA use the signed-in session. Request-scoped question approval is in the local application. Local Summary and Ask MIA demonstrations exist. No live URL exists. Hosted `mediaiq-dev` does not yet have the evidence schema. The academic project `mediaiq-academic` has the 37-file schema. |
 
 Approved decisions in the register remain the authority. This history records review. It does not approve new product decisions.
 

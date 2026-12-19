@@ -18,8 +18,8 @@ These are true of the completed local demonstration.
 
 These are not closed by the local demonstration.
 
-- No hosted Supabase project was used.
-- No Vercel deployment was performed. Vercel is the selected host in register O1. That selection does not authorize deployment.
+- The academic project `mediaiq-academic` has the 37-file evidence schema. `mediaiq-dev` was not migrated. The academic provider-approval row and USD price card are still unset, so a hosted Summary or Ask MIA send is not yet possible.
+- No Vercel deployment was performed. Vercel is the selected host in register O1. That selection does not authorize deployment. There is no live URL.
 - Vercel’s request-size limit has not been checked against the provisional 1 MiB upload cap (register C10).
 - No production provider or model is selected (P3). Provider terms and a production key are not accepted (P4). The live benchmark is not authorized (P1, P2).
 - The database baseline remains: TESTED LOCALLY ON POSTGRESQL 17.12. NOT YET APPROVED FOR PRODUCTION DEPLOYMENT. Option B was tested on a new isolated Supabase stack. Signed user tokens worked through PostgREST. The reservation counter no longer has `BYPASSRLS` and no longer has a table-wide select policy. The global count is two integers on `private.mia_hold_count`. Owner A completed browser AAL2 on that stack. Owner B’s browser stopped at authenticator enrollment. See `final-security-acceptance.md`.

@@ -4,6 +4,11 @@
 -- The caller cannot choose the owner, evidence, provider, model, endpoint,
 -- dispatch limit, or USD cap.
 
+grant usage, create on schema public to mediaiq_evidence_owner;
+grant usage, create on schema private to mediaiq_evidence_owner;
+grant mediaiq_evidence_owner to current_user with set true, inherit false;
+set role mediaiq_evidence_owner;
+
 create function private.approve_harbor_experiment()
 returns table (
   result_code text,
@@ -148,3 +153,8 @@ grant execute on function public.approve_harbor_experiment() to authenticated;
 
 alter function private.approve_harbor_experiment() owner to mediaiq_evidence_owner;
 alter function public.approve_harbor_experiment() owner to mediaiq_evidence_owner;
+
+reset role;
+revoke create on schema public from mediaiq_evidence_owner;
+revoke create on schema private from mediaiq_evidence_owner;
+revoke set option for mediaiq_evidence_owner from current_user;
