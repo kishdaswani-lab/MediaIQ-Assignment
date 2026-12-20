@@ -53,7 +53,7 @@ function executableSql(text: string) {
 
 describe("migration role transition", () => {
   it("keeps the original 27 migrations and appends later migrations", () => {
-    assert.equal(migrationNames.length, 37);
+    assert.equal(migrationNames.length, 38);
     assert.deepEqual(migrationNames, [...migrationNames].sort());
     assert.equal(migrationNames[0], "20261118020645_mediaiq_workspace_business_foundation.sql");
     assert.equal(migrationNames[26], "20261206023000_hold_count_without_row_access.sql");
@@ -93,6 +93,10 @@ describe("migration role transition", () => {
     assert.equal(
       migrationNames[36],
       "20261214120000_request_scoped_question_approval.sql",
+    );
+    assert.equal(
+      migrationNames[37],
+      "20261219172932_retire_stale_refused_question_experiment.sql",
     );
     assert.equal(manifestFor(migrationNames.slice(0, 27)), originalMigrationManifest);
   });

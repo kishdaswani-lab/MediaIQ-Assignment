@@ -442,7 +442,7 @@ export function questionStatus(input: {
   if (input.state === "processing") {
     return { tone: "pending", message: "MIA is checking this question against the saved evidence." };
   }
-  return { tone: "pending", message: "This question is waiting for provider authorization." };
+  return { tone: "pending", message: "This question is saved. Approve it in the Question approval section below before MIA can send it." };
 }
 
 export function visibleExchange(

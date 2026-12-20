@@ -147,6 +147,9 @@ function requiredFacts(summary: EvidenceSummary, evidenceId: string): FactRefere
     required.push(fact("spend", "file", "", currency, period, evidenceId));
   }
   required.push(fact("clicks", "file", "", "count", period, evidenceId));
+  if (summary.conversions !== undefined) {
+    required.push(fact("conversions", "file", "", "count", period, evidenceId));
+  }
   const campaign = summary.campaigns.length === 1 ? summary.campaigns[0] : undefined;
   if (campaign && currency) {
     required.push(fact("spend", "campaign", campaign.name, currency, period, evidenceId));
@@ -156,6 +159,9 @@ function requiredFacts(summary: EvidenceSummary, evidenceId: string): FactRefere
       required.push(fact("spend", "channel", channel.name, currency, period, evidenceId));
     }
     required.push(fact("clicks", "channel", channel.name, "count", period, evidenceId));
+    if (channel.conversions !== undefined) {
+      required.push(fact("conversions", "channel", channel.name, "count", period, evidenceId));
+    }
   }
   return required;
 }
@@ -175,6 +181,9 @@ function requiredComparisons(summary: EvidenceSummary): { metricId: MiaMetricId;
     && right.currencies.some((item) => item.currency === currency)
   ) {
     pairs.unshift({ metricId: "spend", left: left.name, right: right.name });
+  }
+  if (left.conversions !== undefined && right.conversions !== undefined) {
+    pairs.push({ metricId: "conversions", left: left.name, right: right.name });
   }
   return pairs;
 }
@@ -204,13 +213,17 @@ function measuredSentences(
         }
       }
     }
-    if (left.metricId === "clicks" && right.metricId === "clicks" && item.comparison.relation === "gt") {
-      const numerator = countFor(summary, left.dimensionValue);
-      const denominator = countFor(summary, right.dimensionValue);
+    if (
+      (left.metricId === "clicks" || left.metricId === "conversions")
+      && right.metricId === left.metricId
+      && item.comparison.relation === "gt"
+    ) {
+      const numerator = countFor(summary, left.dimensionValue, left.metricId);
+      const denominator = countFor(summary, right.dimensionValue, left.metricId);
       if (numerator !== null && denominator !== null && denominator > BigInt(0)) {
         const rate = rateFromCounts(numerator, denominator);
         if (rate.kind === "exact" && /^[1-9]\d*$/.test(rate.value) && rate.value !== "1") {
-          sentences.push(`${left.dimensionValue} clicks are ${rate.value} times ${right.dimensionValue} clicks.`);
+          sentences.push(`${left.dimensionValue} ${left.metricId} are ${rate.value} times ${right.dimensionValue} ${right.metricId}.`);
         }
       }
     }
@@ -223,9 +236,10 @@ function channelSpend(summary: EvidenceSummary, name: string, currency: string) 
   return amount ? parseMoney(amount) : null;
 }
 
-function countFor(summary: EvidenceSummary, name: string): bigint | null {
-  const clicks = summary.channels.find((group) => group.name === name)?.clicks;
-  return clicks !== undefined && /^\d+$/.test(clicks) ? BigInt(clicks) : null;
+function countFor(summary: EvidenceSummary, name: string, metric: "clicks" | "conversions"): bigint | null {
+  const group = summary.channels.find((item) => item.name === name);
+  const value = metric === "clicks" ? group?.clicks : group?.conversions;
+  return value !== undefined && /^\d+$/.test(value) ? BigInt(value) : null;
 }
 
 function exactPercent(value: string): string | null {
@@ -260,7 +274,7 @@ function serverComparisons(
   const currency = summary.currencies.length === 1 ? summary.currencies[0]?.currency : undefined;
   const resolved: Extract<ComparisonResolution, { status: "supported" }>[] = [];
   for (const pair of requiredComparisons(summary)) {
-    const unit = pair.metricId === "clicks" ? "count" : currency;
+    const unit = pair.metricId === "spend" ? currency : "count";
     if (!unit) {
       return null;
     }
@@ -309,7 +323,7 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
   if (reading.trim() !== reading || /\d|[$€£%]/.test(withoutNames)) {
     return "unsupported_claim";
   }
-  if (/\b(recommend|should|because|caused|cause|benchmark|forecast|predict|reallocate|optimise|optimize|efficient|efficiency|roi|roas|profitable|profit|underperform|superior|conversions?|revenue)\b/i.test(reading)) {
+  if (/\b(recommend|should|because|caused|cause|benchmark|forecast|predict|reallocate|optimise|optimize|efficient|efficiency|roi|roas|profitable|profit|underperform|superior|revenue)\b/i.test(reading)) {
     return "unsupported_claim";
   }
   const allowed = new Set([
@@ -346,9 +360,16 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
   if (claim === "ambiguous") {
     return "contradictory_comparison";
   }
+  if (claim.metric === "conversions") {
+    const greater = summary.channels.find((group) => group.name === claim.greater);
+    const lesser = summary.channels.find((group) => group.name === claim.lesser);
+    if (summary.conversions === undefined || greater?.conversions === undefined || lesser?.conversions === undefined) {
+      return "unsupported_claim";
+    }
+  }
   const period = { start: summary.period.start, end: summary.period.end };
   const currency = summary.currencies.length === 1 ? summary.currencies[0]?.currency : undefined;
-  const unit = claim.metric === "clicks" ? "count" : currency;
+  const unit = claim.metric === "spend" ? currency : "count";
   if (!unit) {
     return "contradictory_comparison";
   }
@@ -367,7 +388,7 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
 function directionClaim(
   reading: string,
   names: string[],
-): { greater: string; lesser: string; metric: "spend" | "clicks" } | "none" | "ambiguous" {
+): { greater: string; lesser: string; metric: "spend" | "clicks" | "conversions" } | "none" | "ambiguous" {
   const ordered = names
     .map((name) => ({ name, index: reading.indexOf(name) }))
     .filter((item) => item.index >= 0)
@@ -388,7 +409,12 @@ function directionClaim(
   }
   const greater = more >= 0 && more < than ? first : second;
   const lesser = greater === first ? second : first;
-  return { greater, lesser, metric: /\bclicks?\b/i.test(reading) ? "clicks" : "spend" };
+  const metric = /\bconversions?\b/i.test(reading)
+    ? "conversions"
+    : /\bclicks?\b/i.test(reading)
+      ? "clicks"
+      : "spend";
+  return { greater, lesser, metric };
 }
 
 function limitSentences(summary: EvidenceSummary): string[] | null {

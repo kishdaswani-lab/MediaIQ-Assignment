@@ -110,7 +110,7 @@ export function selectQuestionContext(
   };
 }
 
-const channelComparisonQuestion = /^which (channel|platform) (has more|is delivering more|is delivering better on|has the higher) (click-through rate|clicks|spend|ctr)\?$/i;
+const channelComparisonQuestion = /^which (channel|platform) (has more|is delivering more|delivered more|is delivering better on|has the higher) (click-through rate|clicks|spend|ctr|conversions)\?$/i;
 
 function selectChannelComparison(
   evidenceId: string,
@@ -126,7 +126,9 @@ function selectChannelComparison(
     ? "spend"
     : metricWord === "clicks"
       ? "clicks"
-      : "ctr";
+      : metricWord === "conversions"
+        ? "conversions"
+        : "ctr";
   if (summary.channels.length !== 2) {
     return refused(summary.channels.length > 2 ? "ambiguous_question" : "unsupported_question");
   }

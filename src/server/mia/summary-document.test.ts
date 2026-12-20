@@ -124,14 +124,14 @@ describe("AI summary synthesis", () => {
     withConversions.conversions = "4";
     withConversions.channels = withConversions.channels.map((group) => ({ ...group, conversions: "2" }));
     withConversions.campaigns = withConversions.campaigns.map((group) => ({ ...group, conversions: "4" }));
-    const invented = assessPerformanceSummary({
+    const tied = assessPerformanceSummary({
       evidenceId,
       summary: withConversions,
       response: { reading: "Search recorded more conversions than Social." },
     });
-    assert.equal(invented.ok, false);
-    if (!invented.ok) {
-      assert.equal(invented.code, "unsupported_claim");
+    assert.equal(tied.ok, false);
+    if (!tied.ok) {
+      assert.equal(tied.code, "contradictory_comparison");
     }
     const present = composePerformanceSummary({
       evidenceId,
@@ -178,6 +178,48 @@ describe("AI summary synthesis", () => {
     if (!extra.ok) assert.equal(extra.code, "invalid_response_shape");
     if (!roi.ok) assert.equal(roi.code, "unsupported_claim");
     if (!revenue.ok) assert.equal(revenue.code, "unsupported_claim");
+  });
+
+  it("accepts a conversion comparison only when it agrees with the saved totals", () => {
+    const summary = conversionHarbor();
+    assert.equal(summary.conversions, "400");
+    assert.equal(summary.channels.find((group) => group.name === "Search")?.conversions, "300");
+    assert.equal(summary.channels.find((group) => group.name === "Social")?.conversions, "100");
+    const accepted = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Search recorded more conversions than Social." },
+    });
+    assert.equal(accepted.ok, true);
+    const document = composePerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Search recorded more conversions than Social." },
+    });
+    const overview = document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "";
+    assert.match(overview, /Conversions for the file was 400\./);
+    assert.match(overview, /Conversions for Search is greater than Conversions for Social\. 300 compared with 100\./);
+    assert.match(overview, /Search conversions are 3 times Social conversions\./);
+    const reversed = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Social recorded more conversions than Search." },
+    });
+    assert.equal(reversed.ok, false);
+    if (!reversed.ok) {
+      assert.equal(reversed.code, "contradictory_comparison");
+    }
+    const missing = conversionHarbor();
+    delete missing.channels[1]?.conversions;
+    const unsupported = assessPerformanceSummary({
+      evidenceId,
+      summary: missing,
+      response: { reading: "Search recorded more conversions than Social." },
+    });
+    assert.equal(unsupported.ok, false);
+    if (!unsupported.ok) {
+      assert.equal(unsupported.code, "unsupported_claim");
+    }
   });
 
   it("shows a recorded zero and does not describe absent conversions as zero", () => {
@@ -334,6 +376,18 @@ function harbor(): EvidenceSummary {
     "date,campaign,channel,spend,impressions,clicks,currency",
     "2026-03-01,Harbor,Search,12.00,1000,200,USD",
     "2026-03-02,Harbor,Social,8.00,500,100,USD",
+  ].join("\n")));
+  if (!parsed.ok) {
+    throw new Error(parsed.code);
+  }
+  return calculateEvidence(parsed);
+}
+
+function conversionHarbor(): EvidenceSummary {
+  const parsed = parseCampaignCsv(new TextEncoder().encode([
+    "date,campaign,channel,spend,impressions,clicks,conversions,currency",
+    "2026-03-01,Harbor,Search,12.00,1000,200,300,USD",
+    "2026-03-02,Harbor,Social,8.00,500,100,100,USD",
   ].join("\n")));
   if (!parsed.ok) {
     throw new Error(parsed.code);

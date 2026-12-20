@@ -201,6 +201,31 @@ describe("question-specific evidence selection", () => {
     assertSelectionPersisted("unsupported_question");
   });
 
+  it("selects conversion totals for both channels when the question asks which delivered more conversions", async () => {
+    const summary = conversionSummary();
+    const selected = selectQuestionContext(evidenceId, summary, "Which channel delivered more conversions?");
+    assert.equal(selected.status, "selected");
+    if (selected.status !== "selected") {
+      return;
+    }
+    assert.deepEqual(selected.references.map((fact) => fact.metricId), ["conversions", "conversions"]);
+    assert.deepEqual(selected.references.map((fact) => fact.unit), ["count", "count"]);
+    assert.deepEqual(selected.references.map((fact) => fact.dimensionValue), ["Search", "Social"]);
+
+    const missing = conversionSummary();
+    delete missing.channels[1]?.conversions;
+    const refused = selectQuestionContext(evidenceId, missing, "Which channel delivered more conversions?");
+    assert.equal(refused.status, "refused");
+    if (refused.status === "refused") {
+      assert.equal(refused.code, "missing_source");
+      assert.equal(refused.message, selectionRefusalMessages.missing_source);
+    }
+    const result = await dispatchQuestion(missing, "Which channel delivered more conversions?");
+    assert.equal(result.state, "refused");
+    assert.equal(result.renderedText, selectionRefusalMessages.missing_source);
+    assertSelectionPersisted("missing_source");
+  });
+
   it("selects spend for both channels when the question compares exactly two channels", () => {
     const summary = scopedSummary();
     const selected = selectQuestionContext(evidenceId, summary, "Which channel has more spend?");
@@ -583,6 +608,17 @@ function wideSummary(): EvidenceSummary {
     ...spendFile(),
     campaigns: Array.from({ length: 400 }, (_, index) => group(`Campaign ${index} ${"x".repeat(40)}`, "1.00")),
   };
+}
+
+function conversionSummary(): EvidenceSummary {
+  const summary = spendFile();
+  summary.conversions = "400";
+  summary.channels = [
+    { ...group("Search", "12.00"), conversions: "300" },
+    { ...group("Social", "8.00"), conversions: "100" },
+  ];
+  summary.campaigns = [{ ...group("Harbor", "20.00"), conversions: "400" }];
+  return summary;
 }
 
 function group(name: string, spend: string) {

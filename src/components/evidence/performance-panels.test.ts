@@ -274,7 +274,7 @@ describe("performance panels", () => {
     }
     assert.equal(questionStatus({ state: "timed_out", renderedText: null, failureCategory: "timeout" }).tone, "failed");
     assert.equal(questionStatus({ state: "processing", renderedText: null, failureCategory: null }).message, "MIA is checking this question against the saved evidence.");
-    assert.equal(questionStatus({ state: "validating", renderedText: null, failureCategory: null }).message, "This question is waiting for provider authorization.");
+    assert.equal(questionStatus({ state: "validating", renderedText: null, failureCategory: null }).message, "This question is saved. Approve it in the Question approval section below before MIA can send it.");
     assert.equal(questionStatus({
       state: "refused",
       renderedText: "MIA cannot recommend a campaign or budget change from this evidence.",
