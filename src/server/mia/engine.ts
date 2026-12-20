@@ -10,7 +10,7 @@ import { buildQualityNotes, type QualityNote } from "@/server/evidence/quality-n
 
 export { buildQualityNotes };
 import type { EvidenceSummary } from "@/server/evidence/types";
-import { summaryReadingShape } from "./summary-contract";
+import { summarySelectionShape } from "./summary-contract";
 
 const TEN = BigInt(10);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -747,8 +747,15 @@ export function factualSubstance(response: unknown): FactualSubstance {
     return "intent";
   }
   const record = response as Record<string, unknown>;
-  if ("observations" in record || "reading" in record) {
-    return compactSummaryReady(record) ? "ready" : "invalid";
+  if (summarySelectionShape(record).ok) {
+    return "ready";
+  }
+  if (
+    "observations" in record
+    || "reading" in record
+    || (("dimension" in record || "metricId" in record) && !("facts" in record))
+  ) {
+    return "invalid";
   }
   if (!Array.isArray(record.facts) || record.facts.length === 0 || !Array.isArray(record.comparisons)) {
     return "invalid";
@@ -773,10 +780,6 @@ export function factualSubstance(response: unknown): FactualSubstance {
     }
   }
   return "ready";
-}
-
-function compactSummaryReady(record: Record<string, unknown>): boolean {
-  return summaryReadingShape(record).ok;
 }
 
 function structurallyCompleteFact(value: unknown): value is FactReference {

@@ -416,7 +416,7 @@ describe("MIA provider adapter", () => {
     ]);
     useMiaProviderClient(client(async () => ({
       disposition: "completed",
-      output: { reading: "The file recorded the only available clicks." },
+      output: { dimension: "file", metricId: "clicks" },
       usage: { inputTokens: 18, cachedInputTokens: 1, outputTokens: 6, otherBillableTokens: null },
       latencyMs: 15,
     })));

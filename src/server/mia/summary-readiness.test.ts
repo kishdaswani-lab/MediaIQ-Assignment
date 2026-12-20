@@ -36,8 +36,8 @@ describe("summary live-validation readiness", () => {
     assert.equal(body.max_output_tokens, MIA_MAX_OUTPUT_TOKENS);
     assert.equal(MIA_TIMEOUT_MS, 30_000);
     assert.equal(body.text?.format?.name, "mia_evidence_summary");
-    assert.match(body.instructions ?? "", /Return reading only/);
-    assert.match(body.instructions ?? "", /names a channel or campaign/);
+    assert.match(body.instructions ?? "", /structured selection object/);
+    assert.match(body.instructions ?? "", /dimension and metricId/);
     assert.match(body.instructions ?? "", /A no conversions/);
     assert.match(body.instructions ?? "", /V no revenue/);
   });
@@ -48,12 +48,12 @@ describe("summary live-validation readiness", () => {
     const assessment = assessMiaInput(packet, null);
     assert.equal(assessment.withinCeiling, true);
     assert.ok(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS);
-    const response = usefulSummary(summary);
+    const response = usefulSummary();
     const bytes = Buffer.byteLength(JSON.stringify(response));
     assert.equal(bytes <= 500, true);
     assert.equal(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS, true);
     assert.equal(packet.available.length, 18);
-    assert.equal(assessment.body, 1772);
+    assert.equal(assessment.body, 1800);
     assert.equal(factualSubstance(response), "ready");
     const document = composePerformanceSummary({ evidenceId, summary, response });
     assert.match(document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "", /\$20\.00 USD/);
@@ -61,26 +61,26 @@ describe("summary live-validation readiness", () => {
     assert.match(document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "", /\$8\.00 USD/);
     assert.match(document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "", /Conversions were not in the saved file/);
     assert.match(document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "", /Revenue was not in the saved file/);
-    assert.match(document?.panels.find((panel) => panel.panelId === "channel_performance")?.summary ?? "", /Reading\. Search recorded/);
+    assert.match(document?.panels.find((panel) => panel.panelId === "channel_performance")?.summary ?? "", /Focus\. /);
   });
 
   it("measures several channels, many observations, quality notes, and incomparable money", () => {
     const several = csv(channelRows(["Search", "Social", "Video", "Display", "Email", "Retail"]));
     const severalPacket = buildEvidencePacket(evidenceId, several);
     assert.equal(assessMiaInput(severalPacket, null).withinCeiling, true);
-    const severalResponse = { reading: "Social recorded more of the recorded spend than Search." };
+    const severalResponse = { dimension: "channel", metricId: "spend" };
     assert.ok(composePerformanceSummary({ evidenceId, summary: several, response: severalResponse }));
 
     const many = csv(channelRows(Array.from({ length: 12 }, (_, index) => `Channel${index}`)));
     const manyPacket = buildEvidencePacket(evidenceId, many);
     assert.equal(assessMiaInput(manyPacket, null).withinCeiling, true);
-    assert.equal(assessMiaInput(manyPacket, null).body, 2592);
+    assert.equal(assessMiaInput(manyPacket, null).body, 2620);
     assert.equal(assessMiaInput(manyPacket, null).body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS, true);
     assert.equal(manyPacket.available.length > 16, true);
     const manyAssessment = assessPerformanceSummary({
       evidenceId,
       summary: many,
-      response: { reading: "Channel1 recorded more of the recorded spend than Channel0." },
+      response: { dimension: "channel", metricId: "spend" },
     });
     assert.equal(manyAssessment.ok, false);
     if (!manyAssessment.ok) {
@@ -94,7 +94,7 @@ describe("summary live-validation readiness", () => {
     const omittedPacket = buildEvidencePacket(evidenceId, omitted);
     assert.equal(omittedPacket.qualityNotes.some((note) => note.code === "rate_omitted"), true);
     assert.equal(assessMiaInput(omittedPacket, null).withinCeiling, true);
-    const omittedResponse = usefulSummary(omitted);
+    const omittedResponse = usefulSummary();
     assert.ok(composePerformanceSummary({ evidenceId, summary: omitted, response: omittedResponse }));
 
     const mixed = csv([
@@ -104,19 +104,19 @@ describe("summary live-validation readiness", () => {
     ]);
     const mixedPacket = buildEvidencePacket(evidenceId, mixed);
     assert.equal(mixedPacket.qualityNotes.some((note) => note.code === "separate_currencies"), true);
-    const mixedResponse = { reading: "Search recorded more of the recorded spend than Social.", comparisons: [] };
+    const mixedResponse = { dimension: "channel", metricId: "spend", comparisons: [] };
     assert.equal(composePerformanceSummary({ evidenceId, summary: mixed, response: mixedResponse }), null);
     const grounded = composePerformanceSummary({
       evidenceId,
       summary: mixed,
-      response: { reading: "Search recorded more clicks than Social." },
+      response: { dimension: "channel", metricId: "clicks" },
     });
     assert.equal(JSON.stringify(grounded).includes("EUR") && JSON.stringify(grounded).includes("greater than"), false);
   });
 
   it("rejects ceiling, incomplete, missing, excessive, and invalid summary output", () => {
     const summary = harbor();
-    const valid = usefulSummary(summary);
+    const valid = usefulSummary();
     const ceilingText = JSON.stringify(valid);
     const parsed = readProviderResponse({
       status: "completed",
@@ -132,24 +132,19 @@ describe("summary live-validation readiness", () => {
     })?.output, null);
     assert.equal(factualSubstance({ comparisons: [], reading: "Search recorded more spend than Social.", limits: [] }), "invalid");
     assert.equal(factualSubstance({ ...valid, observations: ["f\ts:USD"] }), "invalid");
-    assert.equal(factualSubstance({ reading: "" }), "invalid");
-    assert.equal(factualSubstance({ reading: "R".repeat(241) }), "invalid");
+    assert.equal(factualSubstance({ dimension: "", metricId: "clicks" }), "invalid");
+    assert.equal(factualSubstance({ dimension: "channel", metricId: "revenue" }), "invalid");
     assert.equal(composePerformanceSummary({
       evidenceId,
       summary,
       response: { reading: "Search caused the difference." },
     }), null);
-    assert.equal(Buffer.byteLength(JSON.stringify({ reading: "C".repeat(240) })) <= 500, true);
+    assert.equal(Buffer.byteLength(JSON.stringify(valid)) <= 500, true);
   });
 });
 
-function usefulSummary(summary: EvidenceSummary) {
-  const named = summary.channels[0]?.name ?? summary.campaigns[0]?.name ?? "The";
-  const other = summary.channels[1]?.name;
-  const reading = other
-    ? `${named} recorded more of the recorded spend than ${other}.`
-    : `${named} recorded the only available channel spend.`;
-  return { reading };
+function usefulSummary() {
+  return { dimension: "channel", metricId: "spend" };
 }
 
 function harbor(): EvidenceSummary {

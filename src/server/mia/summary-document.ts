@@ -13,8 +13,10 @@ import {
 } from "./engine";
 import { parseMoney, rateFromCounts, rateFromMoneyOverMoney } from "@/server/evidence/decimal";
 import {
-  summaryReadingShape,
+  summarySelectionShape,
+  type SummaryMetricId,
   type SummaryRejectionCode,
+  type SummarySelection,
 } from "./summary-contract";
 
 export const summaryCoverageMessage =
@@ -34,13 +36,13 @@ export function assessPerformanceSummary(input: {
   summary: EvidenceSummary;
   response?: unknown;
 }): { ok: true; document: MiaPanelDocument; references: FactReference[] } | { ok: false; code: SummaryRejectionCode } {
-  const shape = summaryReadingShape(input.response);
+  const shape = summarySelectionShape(input.response);
   if (!shape.ok) {
     return shape;
   }
-  const readingCode = inspectReading(shape.reading, input.evidenceId, input.summary);
-  if (readingCode) {
-    return { ok: false, code: readingCode };
+  const selectionCode = inspectSelection(shape.selection, input.evidenceId, input.summary);
+  if (selectionCode) {
+    return { ok: false, code: selectionCode };
   }
   const facts = requiredFacts(input.summary, input.evidenceId);
   if (facts.length === 0 || facts.length > 16) {
@@ -69,39 +71,51 @@ export function assessPerformanceSummary(input: {
   if (!coversSavedEvidence(input.summary, input.evidenceId, facts, supportedComparisons)) {
     return { ok: false, code: "missing_evidence_coverage" };
   }
+  const focus = selectedFocus(shape.selection, input.evidenceId, input.summary);
+  if (!focus) {
+    return { ok: false, code: "unsupported_claim" };
+  }
+  const references = mergeReferences(facts, focus.references);
+  const rendered = renderMiaAnswer({
+    evidenceId: input.evidenceId,
+    summary: input.summary,
+    response: { facts: references, comparisons: [] },
+  });
+  if (rendered.status !== "answered" || rendered.sentences.length !== references.length) {
+    return { ok: false, code: "unsupported_claim" };
+  }
   const comparisonSentences = supportedComparisons.map((item) => item.sentence);
   const measured = measuredSentences(input.summary, supportedComparisons);
   const limits = limitSentences(input.summary);
   if (!limits) {
     return { ok: false, code: "missing_evidence_coverage" };
   }
-  const reading = shape.reading;
   const narrative = [
     `Observed. ${observed.sentences.join(" ")}`,
     comparisonSentences.length + measured.length > 0
       ? `Comparison. ${[...comparisonSentences, ...measured].join(" ")}`
       : "",
-    `Reading. ${reading}`,
+    `Focus. ${focus.sentences.join(" ")}`,
     limits.length > 0 ? `Limits. ${limits.join(" ")}` : "",
   ].filter((part) => part.length > 0).join(" ");
   const grouped = new Map<MiaPanelDocument["panels"][number]["panelId"], { text: string; metrics: string[] }[]>();
-  facts.forEach((reference, index) => {
+  references.forEach((reference, index) => {
     for (const panelId of panelsFor(reference)) {
       const list = grouped.get(panelId) ?? [];
-      list.push({ text: observed.sentences[index] ?? "", metrics: [reference.metricId] });
+      list.push({ text: rendered.sentences[index] ?? "", metrics: [reference.metricId] });
       grouped.set(panelId, list);
     }
   });
   if (!grouped.has("performance_overview")) {
-    grouped.set("performance_overview", [{ text: observed.sentences[0] ?? narrative, metrics: [facts[0]?.metricId ?? "spend"] }]);
+    grouped.set("performance_overview", [{ text: rendered.sentences[0] ?? narrative, metrics: [references[0]?.metricId ?? "spend"] }]);
   }
   const panels = [...grouped.entries()].map(([panelId, items]) => ({
     panelId,
     summary: panelId === "performance_overview" || panelId === "channel_performance" ? narrative : items.map((item) => item.text).join(" "),
     observations: items.map((item) => ({ text: item.text, metrics: item.metrics })),
-    suggestedQuestions: suggestions(facts).slice(0, 3),
+    suggestedQuestions: suggestions(references).slice(0, 3),
   }));
-  return { ok: true, document: { contextVersion: "mia-panel-1", panels }, references: facts };
+  return { ok: true, document: { contextVersion: "mia-panel-1", panels }, references };
 }
 
 export function summaryRejectionMessage(code: SummaryRejectionCode): string {
@@ -313,179 +327,178 @@ export function missesRequiredCoverage(input: {
   return !assessed.ok && assessed.code === "missing_evidence_coverage";
 }
 
-function inspectReading(reading: string, evidenceId: string, summary: EvidenceSummary): SummaryRejectionCode | null {
-  const evidenceNames = [...summary.channels.map((group) => group.name), ...summary.campaigns.map((group) => group.name)]
-    .filter((name) => name.length > 0);
-  const withoutNames = removeKnownEntityNames(reading, evidenceNames);
-  if (reading.trim() !== reading || /\d|[$€£%]/.test(withoutNames)) {
+function inspectSelection(
+  selection: SummarySelection,
+  evidenceId: string,
+  summary: EvidenceSummary,
+): SummaryRejectionCode | null {
+  const references = selectionReferences(selection, summary, evidenceId);
+  if (!references || references.length === 0) {
     return "unsupported_claim";
   }
-  if (/\b(recommend|should|because|caused|cause|benchmark|forecast|predict|reallocate|optimise|optimize|efficient|efficiency|roi|roas|profitable|profit|underperform|superior|revenue)\b/i.test(reading)) {
+  if (selection.metricId === "spend" && summary.currencies.length !== 1) {
     return "unsupported_claim";
   }
-  const allowed = new Set([
-    "The",
-    "This",
-    "That",
-    "A",
-    "An",
-    "In",
-    "On",
-    "For",
-    "Both",
-    "Only",
-    "Across",
-    "Within",
-    "During",
-  ]);
-  const named = withoutNames.match(/\b[A-Z][A-Za-z0-9-]*\b/g) ?? [];
-  if (!named.every((word) => allowed.has(word))) {
+  const resolved = references.map((reference) => resolveFact({ evidenceId, summary, reference }));
+  if (resolved.some((item) => item.status !== "available")) {
     return "unsupported_claim";
   }
-  if (evidenceNames.length > 0 && mentionedEntityNames(reading, evidenceNames).length === 0) {
+  if (selection.dimension !== "file" && references.length >= 2 && !rankReferences(evidenceId, summary, references)) {
     return "unsupported_claim";
-  }
-  if (summary.channels.length !== 2 && /\bonly\b/i.test(reading)) {
-    return null;
-  }
-  const claim = directionClaim(reading, summary);
-  if (claim === "none") {
-    return "unsupported_claim";
-  }
-  if (claim === "ambiguous") {
-    return "contradictory_comparison";
-  }
-  if (claim.metric === "conversions") {
-    const groups = claim.dimension === "channel" ? summary.channels : summary.campaigns;
-    const greater = groups.find((group) => group.name === claim.greater);
-    const lesser = groups.find((group) => group.name === claim.lesser);
-    if (summary.conversions === undefined || greater?.conversions === undefined || lesser?.conversions === undefined) {
-      return "unsupported_claim";
-    }
-  }
-  const period = { start: summary.period.start, end: summary.period.end };
-  const currency = summary.currencies.length === 1 ? summary.currencies[0]?.currency : undefined;
-  const unit = claim.metric === "spend" ? currency : "count";
-  if (!unit) {
-    return "contradictory_comparison";
-  }
-  const verified = authoritativeComparison({
-    evidenceId,
-    summary,
-    left: fact(claim.metric, claim.dimension, claim.greater, unit, period, evidenceId),
-    right: fact(claim.metric, claim.dimension, claim.lesser, unit, period, evidenceId),
-  });
-  if (!verified || verified.relation !== "gt") {
-    return "contradictory_comparison";
   }
   return null;
 }
 
-function removeKnownEntityNames(reading: string, names: string[]): string {
-  return mentionedEntitySpans(reading, names)
-    .slice()
-    .sort((left, right) => right.index - left.index)
-    .reduce((text, span) => `${text.slice(0, span.index)} ${text.slice(span.index + span.name.length)}`, reading);
+function selectedFocus(
+  selection: SummarySelection,
+  evidenceId: string,
+  summary: EvidenceSummary,
+): { references: FactReference[]; sentences: string[] } | null {
+  const references = selectionReferences(selection, summary, evidenceId);
+  if (!references || references.length === 0) {
+    return null;
+  }
+  const observed = renderMiaAnswer({
+    evidenceId,
+    summary,
+    response: { facts: references, comparisons: [] },
+  });
+  if (observed.status !== "answered" || observed.sentences.length !== references.length) {
+    return null;
+  }
+  const sentences = [...observed.sentences];
+  if (selection.dimension === "file" || references.length === 1) {
+    if (references.length === 1 && selection.dimension !== "file") {
+      sentences.push(`${scopeName(references[0])} is the only saved ${selection.dimension} for ${selection.metricId}.`);
+    }
+    return { references, sentences };
+  }
+  const ranked = rankReferences(evidenceId, summary, references);
+  if (!ranked) {
+    return null;
+  }
+  if (ranked.allEqual) {
+    sentences.push(`Each saved ${selection.dimension} recorded the same ${selection.metricId}.`);
+    const equal = authoritativeComparison({
+      evidenceId,
+      summary,
+      left: references[0]!,
+      right: references[1]!,
+    });
+    if (!equal || equal.relation !== "eq") {
+      return null;
+    }
+    sentences.push(equal.sentence);
+    return { references, sentences };
+  }
+  sentences.push(`${scopeList(ranked.highest)} recorded the highest ${selection.metricId}.`);
+  sentences.push(`${scopeList(ranked.lowest)} recorded the lowest ${selection.metricId}.`);
+  if (ranked.highest.length === 1 && ranked.lowest.length === 1) {
+    const compared = authoritativeComparison({
+      evidenceId,
+      summary,
+      left: ranked.highest[0]!,
+      right: ranked.lowest[0]!,
+    });
+    if (!compared || compared.relation !== "gt") {
+      return null;
+    }
+    sentences.push(compared.sentence);
+  }
+  return { references, sentences };
 }
 
-function mentionedEntityNames(reading: string, names: string[]): string[] {
-  return mentionedEntitySpans(reading, names)
-    .sort((left, right) => left.index - right.index)
-    .map((span) => span.name);
+function selectionReferences(
+  selection: SummarySelection,
+  summary: EvidenceSummary,
+  evidenceId: string,
+): FactReference[] | null {
+  const period = { start: summary.period.start, end: summary.period.end };
+  const unit = selectionUnit(selection.metricId, summary);
+  if (!unit) {
+    return null;
+  }
+  if (selection.dimension === "file") {
+    return [fact(selection.metricId, "file", "", unit, period, evidenceId)];
+  }
+  const groups = selection.dimension === "channel" ? summary.channels : summary.campaigns;
+  if (groups.length === 0) {
+    return null;
+  }
+  return groups.map((group) => fact(selection.metricId, selection.dimension, group.name, unit, period, evidenceId));
 }
 
-function mentionedEntitySpans(reading: string, names: string[]): { name: string; index: number }[] {
-  const ordered = [...new Set(names.filter((name) => name.length > 0))]
-    .sort((left, right) => right.length - left.length);
-  const taken = Array.from({ length: reading.length }, () => false);
-  const found: { name: string; index: number }[] = [];
-  for (const name of ordered) {
-    let from = 0;
-    while (from <= reading.length - name.length) {
-      const index = reading.indexOf(name, from);
-      if (index < 0) {
-        break;
-      }
-      const end = index + name.length;
-      const overlaps = taken.slice(index, end).some(Boolean);
-      if (!overlaps && isEntityBoundary(reading, index, end)) {
-        for (let cursor = index; cursor < end; cursor += 1) {
-          taken[cursor] = true;
-        }
-        found.push({ name, index });
-        break;
-      }
-      from = index + 1;
+function selectionUnit(metricId: SummaryMetricId, summary: EvidenceSummary): string | null {
+  if (metricId !== "spend") {
+    return "count";
+  }
+  return summary.currencies.length === 1 ? summary.currencies[0]?.currency ?? null : null;
+}
+
+function rankReferences(
+  evidenceId: string,
+  summary: EvidenceSummary,
+  references: FactReference[],
+): { highest: FactReference[]; lowest: FactReference[]; allEqual: boolean } | null {
+  const first = references[0];
+  if (!first) {
+    return null;
+  }
+  let highest = [first];
+  let lowest = [first];
+  for (const reference of references.slice(1)) {
+    const againstHighest = authoritativeComparison({
+      evidenceId,
+      summary,
+      left: reference,
+      right: highest[0]!,
+    });
+    const againstLowest = authoritativeComparison({
+      evidenceId,
+      summary,
+      left: reference,
+      right: lowest[0]!,
+    });
+    if (!againstHighest || !againstLowest) {
+      return null;
+    }
+    if (againstHighest.relation === "gt") {
+      highest = [reference];
+    } else if (againstHighest.relation === "eq") {
+      highest.push(reference);
+    }
+    if (againstLowest.relation === "lt") {
+      lowest = [reference];
+    } else if (againstLowest.relation === "eq") {
+      lowest.push(reference);
     }
   }
-  return found;
+  return { highest, lowest, allEqual: highest.length === references.length };
 }
 
-function isEntityBoundary(reading: string, start: number, end: number): boolean {
-  const before = start === 0 ? "" : reading[start - 1] ?? "";
-  const after = end >= reading.length ? "" : reading[end] ?? "";
-  return !/[A-Za-z0-9-]/.test(before) && !/[A-Za-z0-9-]/.test(after);
+function mergeReferences(required: FactReference[], selected: FactReference[]): FactReference[] {
+  const merged = [...required];
+  for (const reference of selected) {
+    if (!merged.some((item) => sameFact(item, reference))) {
+      merged.push(reference);
+    }
+  }
+  return merged;
 }
 
-function directionClaim(
-  reading: string,
-  summary: EvidenceSummary,
-): {
-  greater: string;
-  lesser: string;
-  metric: "spend" | "clicks" | "conversions";
-  dimension: "channel" | "campaign";
-} | "none" | "ambiguous" {
-  const channelNames = summary.channels.map((group) => group.name).filter((name) => name.length > 0);
-  const campaignNames = summary.campaigns.map((group) => group.name).filter((name) => name.length > 0);
-  const mentioned = mentionedEntityNames(reading, [...channelNames, ...campaignNames]);
-  if (mentioned.length < 2) {
-    return "none";
+function scopeName(reference: FactReference | undefined): string {
+  return reference?.dimensionValue || "the file";
+}
+
+function scopeList(references: FactReference[]): string {
+  const names = references.map((reference) => scopeName(reference));
+  if (names.length === 1) {
+    return names[0] ?? "the file";
   }
-  if (mentioned.length !== 2) {
-    return "ambiguous";
+  if (names.length === 2) {
+    return `${names[0]} and ${names[1]}`;
   }
-  const first = mentioned[0];
-  const second = mentioned[1];
-  if (!first || !second) {
-    return "none";
-  }
-  const firstChannel = channelNames.includes(first);
-  const secondChannel = channelNames.includes(second);
-  const firstCampaign = campaignNames.includes(first);
-  const secondCampaign = campaignNames.includes(second);
-  if ((firstChannel && firstCampaign) || (secondChannel && secondCampaign)) {
-    return "ambiguous";
-  }
-  const dimension = firstChannel && secondChannel
-    ? "channel"
-    : firstCampaign && secondCampaign
-      ? "campaign"
-      : null;
-  if (!dimension) {
-    return "none";
-  }
-  const than = reading.search(/\bthan\b/i);
-  const more = reading.search(/\b(more|larger|higher|greater)\b/i);
-  const less = reading.search(/\b(less|smaller|lower|fewer)\b/i);
-  if (than < 0 || (more < 0 && less < 0) || (more >= 0 && less >= 0)) {
-    return "ambiguous";
-  }
-  const metrics = [
-    /\bconversions?\b/i.test(reading) ? "conversions" : null,
-    /\bclicks?\b/i.test(reading) ? "clicks" : null,
-    /\bspend\b/i.test(reading) ? "spend" : null,
-  ].filter((metric): metric is "spend" | "clicks" | "conversions" => metric !== null);
-  if (metrics.length !== 1) {
-    return "none";
-  }
-  const metric = metrics[0];
-  if (!metric) {
-    return "none";
-  }
-  const greater = more >= 0 && more < than ? first : second;
-  const lesser = greater === first ? second : first;
-  return { greater, lesser, metric, dimension };
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
 }
 
 function limitSentences(summary: EvidenceSummary): string[] | null {

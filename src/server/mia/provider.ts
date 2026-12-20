@@ -1,9 +1,8 @@
 import "server-only";
 import { factualSubstance, miaMetrics, type EvidencePacket } from "./engine";
 import {
-  SUMMARY_READING_MAX_LENGTH,
-  SUMMARY_READING_MIN_LENGTH,
-  summaryReadingShape,
+  summaryMetrics,
+  summarySelectionShape,
   type SummaryRejectionCode,
 } from "./summary-contract";
 
@@ -141,7 +140,7 @@ export const modelMetricCode: Record<(typeof miaMetrics)[number], string> = {
 
 const instructions = "Use only the tab-separated evidence. Scope lines start with f (file), h (channel), or g (campaign). Metric codes are i impressions, k clicks, n conversions, t ctr, s spend, r revenue, c cpc, p cost_per_conversion, m revenue_per_spend. The unit follows the colon. A scope with no metric code has no sendable reference and is not zero. Quality: S schema, U currency, D date, A no conversions, V no revenue, M separate, R omitted, x inexact, z zero, C order, H no channels, P no campaigns, O omitted. Not zero. Copy id and period onto every reference and return schema metric names, not codes. A factual answer must include at least one fact. An empty facts array is not an answer. Do not include amounts, recommendations, causes, benchmarks, or predictions.";
 
-const summaryInstructions = "Tokens: S schema, U currency, D date, A no conversions, V no revenue, M separate currencies, R omitted rate, x inexact, z zero denominator, C count order, H no channels, P no campaigns, O omitted. Return reading only. Return exactly one short comparison sentence. One sentence names a channel or campaign using the exact saved name from the supplied evidence. Compare two entities that belong to the same dimension. State an explicit supported metric: spend, clicks, or conversions. Put the higher recorded value first. Use a simple pattern such as: Search recorded more clicks than Social. Avoid additional figures, unsupported interpretations, recommendations, causes, revenue, ROI, predictions and benchmarks. Compare spend, clicks, or conversions only when that metric is present for both entities. Do not claim a missing or omitted metric. No digits, amounts, causes, recommendations, forecasts, benchmarks, efficiency, profit, ROI, or ROAS. A missing metric is not zero.";
+const summaryInstructions = "Tokens: S schema, U currency, D date, A no conversions, V no revenue, M separate currencies, R omitted rate, x inexact, z zero denominator, C count order, H no channels, P no campaigns, O omitted. Analyse the supplied tab-separated evidence. Select one useful dimension and metric. Return only the structured selection object with dimension and metricId. Allowed dimension values are file, channel, and campaign. Allowed metricId values are spend, clicks, and conversions. Select only a metric actually present in the supplied evidence. Consider currency comparability for spend. Consider missing conversions. Use the quality notes and omission codes. Choose a dimension and metric that can be meaningfully assessed. Do not write a comparison sentence. Do not supply figures or percentages. Do not declare which entity is higher. Do not invent a ranking. Do not make recommendations, causal claims, or predictions.";
 
 export type MiaInputParts = {
   instructions: number;
@@ -425,13 +424,10 @@ export function summaryResponseSchema(): Record<string, unknown> {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["reading"],
+    required: ["dimension", "metricId"],
     properties: {
-      reading: {
-        type: "string",
-        minLength: SUMMARY_READING_MIN_LENGTH,
-        maxLength: SUMMARY_READING_MAX_LENGTH,
-      },
+      dimension: { type: "string", enum: ["file", "channel", "campaign"] },
+      metricId: { type: "string", enum: [...summaryMetrics] },
     },
   };
 }
@@ -964,7 +960,7 @@ function summaryRejectionCode(structured: Record<string, unknown> | "invalid"): 
   if (structured === "invalid" || Object.hasOwn(structured, "facts")) {
     return "invalid_response_shape";
   }
-  const shape = summaryReadingShape(structured);
+  const shape = summarySelectionShape(structured);
   return shape.ok ? "invalid_response_shape" : shape.code;
 }
 
