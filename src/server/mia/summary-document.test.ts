@@ -357,6 +357,140 @@ describe("AI summary synthesis", () => {
     assert.equal(truncated?.output, null);
   });
 
+  it("accepts multi-word campaign comparisons and rejects reversed, unknown, invented, and unsupported readings", () => {
+    const summary = academicEvidence();
+    assert.deepEqual(summary.channels.map((group) => group.name), ["Search", "Social"]);
+    assert.deepEqual(summary.campaigns.map((group) => group.name), ["Holiday Gift Guide", "Year-End Essentials"]);
+    assert.equal(summary.channels.find((group) => group.name === "Search")?.clicks, "200");
+    assert.equal(summary.channels.find((group) => group.name === "Social")?.clicks, "100");
+    assert.equal(summary.campaigns.find((group) => group.name === "Holiday Gift Guide")?.clicks, "220");
+    assert.equal(summary.campaigns.find((group) => group.name === "Year-End Essentials")?.clicks, "80");
+    assert.equal(summary.campaigns.find((group) => group.name === "Holiday Gift Guide")?.conversions, "40");
+    assert.equal(summary.campaigns.find((group) => group.name === "Year-End Essentials")?.conversions, "10");
+
+    const acceptedCampaign = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more clicks than Year-End Essentials." },
+    });
+    assert.equal(acceptedCampaign.ok, true);
+
+    const reversedCampaign = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Year-End Essentials recorded more clicks than Holiday Gift Guide." },
+    });
+    assert.equal(reversedCampaign.ok, false);
+    if (!reversedCampaign.ok) {
+      assert.equal(reversedCampaign.code, "contradictory_comparison");
+    }
+
+    const acceptedChannel = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Search recorded more clicks than Social." },
+    });
+    assert.equal(acceptedChannel.ok, true);
+
+    const unknown = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more clicks than Display." },
+    });
+    assert.equal(unknown.ok, false);
+    if (!unknown.ok) {
+      assert.equal(unknown.code, "unsupported_claim");
+    }
+
+    const invented = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded 220 more clicks than Year-End Essentials." },
+    });
+    const unsupportedMetric = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more impressions than Year-End Essentials." },
+    });
+    assert.equal(invented.ok, false);
+    assert.equal(unsupportedMetric.ok, false);
+    if (!invented.ok) {
+      assert.equal(invented.code, "unsupported_claim");
+    }
+    if (!unsupportedMetric.ok) {
+      assert.equal(unsupportedMetric.code, "unsupported_claim");
+    }
+
+    const falseComparison = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Social recorded more clicks than Search." },
+    });
+    assert.equal(falseComparison.ok, false);
+    if (!falseComparison.ok) {
+      assert.equal(falseComparison.code, "contradictory_comparison");
+    }
+
+    const recommendation = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Search should receive the budget." },
+    });
+    const revenue = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more revenue than Year-End Essentials." },
+    });
+    const roi = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded a higher ROI than Year-End Essentials." },
+    });
+    for (const result of [recommendation, revenue, roi]) {
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.equal(result.code, "unsupported_claim");
+      }
+    }
+
+    const unspecifiedMetric = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more than Year-End Essentials." },
+    });
+    assert.equal(unspecifiedMetric.ok, false);
+    if (!unspecifiedMetric.ok) {
+      assert.equal(unspecifiedMetric.code, "unsupported_claim");
+    }
+
+    const mixedDimension = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Search recorded more clicks than Holiday Gift Guide." },
+    });
+    assert.equal(mixedDimension.ok, false);
+    if (!mixedDimension.ok) {
+      assert.equal(mixedDimension.code, "unsupported_claim");
+    }
+
+    const acceptedConversions = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Holiday Gift Guide recorded more conversions than Year-End Essentials." },
+    });
+    assert.equal(acceptedConversions.ok, true);
+
+    const reversedConversions = assessPerformanceSummary({
+      evidenceId,
+      summary,
+      response: { reading: "Year-End Essentials recorded more conversions than Holiday Gift Guide." },
+    });
+    assert.equal(reversedConversions.ok, false);
+    if (!reversedConversions.ok) {
+      assert.equal(reversedConversions.code, "contradictory_comparison");
+    }
+  });
+
   it("refuses the platform conversion question locally", () => {
     const selected = selectQuestionContext(evidenceId, harbor(), "Which platform is delivering better conversions?");
     assert.equal(selected.status, "refused");
@@ -388,6 +522,20 @@ function conversionHarbor(): EvidenceSummary {
     "date,campaign,channel,spend,impressions,clicks,conversions,currency",
     "2026-03-01,Harbor,Search,12.00,1000,200,300,USD",
     "2026-03-02,Harbor,Social,8.00,500,100,100,USD",
+  ].join("\n")));
+  if (!parsed.ok) {
+    throw new Error(parsed.code);
+  }
+  return calculateEvidence(parsed);
+}
+
+function academicEvidence(): EvidenceSummary {
+  const parsed = parseCampaignCsv(new TextEncoder().encode([
+    "date,campaign,channel,spend,impressions,clicks,conversions,currency",
+    "2026-03-01,Holiday Gift Guide,Search,12.00,1000,140,25,USD",
+    "2026-03-02,Holiday Gift Guide,Social,6.00,400,80,15,USD",
+    "2026-03-03,Year-End Essentials,Search,5.00,300,60,8,USD",
+    "2026-03-04,Year-End Essentials,Social,3.00,200,20,2,USD",
   ].join("\n")));
   if (!parsed.ok) {
     throw new Error(parsed.code);

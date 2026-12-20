@@ -53,7 +53,7 @@ describe("summary live-validation readiness", () => {
     assert.equal(bytes <= 500, true);
     assert.equal(assessment.body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS, true);
     assert.equal(packet.available.length, 18);
-    assert.equal(assessment.body, 1418);
+    assert.equal(assessment.body, 1772);
     assert.equal(factualSubstance(response), "ready");
     const document = composePerformanceSummary({ evidenceId, summary, response });
     assert.match(document?.panels.find((panel) => panel.panelId === "performance_overview")?.summary ?? "", /\$20\.00 USD/);
@@ -74,7 +74,7 @@ describe("summary live-validation readiness", () => {
     const many = csv(channelRows(Array.from({ length: 12 }, (_, index) => `Channel${index}`)));
     const manyPacket = buildEvidencePacket(evidenceId, many);
     assert.equal(assessMiaInput(manyPacket, null).withinCeiling, true);
-    assert.equal(assessMiaInput(manyPacket, null).body, 2238);
+    assert.equal(assessMiaInput(manyPacket, null).body, 2592);
     assert.equal(assessMiaInput(manyPacket, null).body + MIA_INPUT_FRAMING_UNCERTAINTY <= MIA_MAX_INPUT_TOKENS, true);
     assert.equal(manyPacket.available.length > 16, true);
     const manyAssessment = assessPerformanceSummary({

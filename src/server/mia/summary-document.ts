@@ -316,10 +316,7 @@ export function missesRequiredCoverage(input: {
 function inspectReading(reading: string, evidenceId: string, summary: EvidenceSummary): SummaryRejectionCode | null {
   const evidenceNames = [...summary.channels.map((group) => group.name), ...summary.campaigns.map((group) => group.name)]
     .filter((name) => name.length > 0);
-  const withoutNames = evidenceNames
-    .slice()
-    .sort((left, right) => right.length - left.length)
-    .reduce((text, name) => text.split(name).join(" "), reading);
+  const withoutNames = removeKnownEntityNames(reading, evidenceNames);
   if (reading.trim() !== reading || /\d|[$€£%]/.test(withoutNames)) {
     return "unsupported_claim";
   }
@@ -327,8 +324,6 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
     return "unsupported_claim";
   }
   const allowed = new Set([
-    ...summary.channels.map((group) => group.name),
-    ...summary.campaigns.map((group) => group.name),
     "The",
     "This",
     "That",
@@ -343,17 +338,17 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
     "Within",
     "During",
   ]);
-  const named = reading.match(/\b[A-Z][A-Za-z0-9]*\b/g) ?? [];
+  const named = withoutNames.match(/\b[A-Z][A-Za-z0-9-]*\b/g) ?? [];
   if (!named.every((word) => allowed.has(word))) {
     return "unsupported_claim";
   }
-  if (evidenceNames.length > 0 && !evidenceNames.some((name) => reading.includes(name))) {
+  if (evidenceNames.length > 0 && mentionedEntityNames(reading, evidenceNames).length === 0) {
     return "unsupported_claim";
   }
   if (summary.channels.length !== 2 && /\bonly\b/i.test(reading)) {
     return null;
   }
-  const claim = directionClaim(reading, evidenceNames);
+  const claim = directionClaim(reading, summary);
   if (claim === "none") {
     return "unsupported_claim";
   }
@@ -361,8 +356,9 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
     return "contradictory_comparison";
   }
   if (claim.metric === "conversions") {
-    const greater = summary.channels.find((group) => group.name === claim.greater);
-    const lesser = summary.channels.find((group) => group.name === claim.lesser);
+    const groups = claim.dimension === "channel" ? summary.channels : summary.campaigns;
+    const greater = groups.find((group) => group.name === claim.greater);
+    const lesser = groups.find((group) => group.name === claim.lesser);
     if (summary.conversions === undefined || greater?.conversions === undefined || lesser?.conversions === undefined) {
       return "unsupported_claim";
     }
@@ -376,8 +372,8 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
   const verified = authoritativeComparison({
     evidenceId,
     summary,
-    left: fact(claim.metric, "channel", claim.greater, unit, period, evidenceId),
-    right: fact(claim.metric, "channel", claim.lesser, unit, period, evidenceId),
+    left: fact(claim.metric, claim.dimension, claim.greater, unit, period, evidenceId),
+    right: fact(claim.metric, claim.dimension, claim.lesser, unit, period, evidenceId),
   });
   if (!verified || verified.relation !== "gt") {
     return "contradictory_comparison";
@@ -385,15 +381,88 @@ function inspectReading(reading: string, evidenceId: string, summary: EvidenceSu
   return null;
 }
 
+function removeKnownEntityNames(reading: string, names: string[]): string {
+  return mentionedEntitySpans(reading, names)
+    .slice()
+    .sort((left, right) => right.index - left.index)
+    .reduce((text, span) => `${text.slice(0, span.index)} ${text.slice(span.index + span.name.length)}`, reading);
+}
+
+function mentionedEntityNames(reading: string, names: string[]): string[] {
+  return mentionedEntitySpans(reading, names)
+    .sort((left, right) => left.index - right.index)
+    .map((span) => span.name);
+}
+
+function mentionedEntitySpans(reading: string, names: string[]): { name: string; index: number }[] {
+  const ordered = [...new Set(names.filter((name) => name.length > 0))]
+    .sort((left, right) => right.length - left.length);
+  const taken = Array.from({ length: reading.length }, () => false);
+  const found: { name: string; index: number }[] = [];
+  for (const name of ordered) {
+    let from = 0;
+    while (from <= reading.length - name.length) {
+      const index = reading.indexOf(name, from);
+      if (index < 0) {
+        break;
+      }
+      const end = index + name.length;
+      const overlaps = taken.slice(index, end).some(Boolean);
+      if (!overlaps && isEntityBoundary(reading, index, end)) {
+        for (let cursor = index; cursor < end; cursor += 1) {
+          taken[cursor] = true;
+        }
+        found.push({ name, index });
+        break;
+      }
+      from = index + 1;
+    }
+  }
+  return found;
+}
+
+function isEntityBoundary(reading: string, start: number, end: number): boolean {
+  const before = start === 0 ? "" : reading[start - 1] ?? "";
+  const after = end >= reading.length ? "" : reading[end] ?? "";
+  return !/[A-Za-z0-9-]/.test(before) && !/[A-Za-z0-9-]/.test(after);
+}
+
 function directionClaim(
   reading: string,
-  names: string[],
-): { greater: string; lesser: string; metric: "spend" | "clicks" | "conversions" } | "none" | "ambiguous" {
-  const ordered = names
-    .map((name) => ({ name, index: reading.indexOf(name) }))
-    .filter((item) => item.index >= 0)
-    .sort((left, right) => left.index - right.index);
-  if (ordered.length < 2) {
+  summary: EvidenceSummary,
+): {
+  greater: string;
+  lesser: string;
+  metric: "spend" | "clicks" | "conversions";
+  dimension: "channel" | "campaign";
+} | "none" | "ambiguous" {
+  const channelNames = summary.channels.map((group) => group.name).filter((name) => name.length > 0);
+  const campaignNames = summary.campaigns.map((group) => group.name).filter((name) => name.length > 0);
+  const mentioned = mentionedEntityNames(reading, [...channelNames, ...campaignNames]);
+  if (mentioned.length < 2) {
+    return "none";
+  }
+  if (mentioned.length !== 2) {
+    return "ambiguous";
+  }
+  const first = mentioned[0];
+  const second = mentioned[1];
+  if (!first || !second) {
+    return "none";
+  }
+  const firstChannel = channelNames.includes(first);
+  const secondChannel = channelNames.includes(second);
+  const firstCampaign = campaignNames.includes(first);
+  const secondCampaign = campaignNames.includes(second);
+  if ((firstChannel && firstCampaign) || (secondChannel && secondCampaign)) {
+    return "ambiguous";
+  }
+  const dimension = firstChannel && secondChannel
+    ? "channel"
+    : firstCampaign && secondCampaign
+      ? "campaign"
+      : null;
+  if (!dimension) {
     return "none";
   }
   const than = reading.search(/\bthan\b/i);
@@ -402,19 +471,21 @@ function directionClaim(
   if (than < 0 || (more < 0 && less < 0) || (more >= 0 && less >= 0)) {
     return "ambiguous";
   }
-  const first = ordered[0]?.name;
-  const second = ordered[1]?.name;
-  if (!first || !second) {
+  const metrics = [
+    /\bconversions?\b/i.test(reading) ? "conversions" : null,
+    /\bclicks?\b/i.test(reading) ? "clicks" : null,
+    /\bspend\b/i.test(reading) ? "spend" : null,
+  ].filter((metric): metric is "spend" | "clicks" | "conversions" => metric !== null);
+  if (metrics.length !== 1) {
+    return "none";
+  }
+  const metric = metrics[0];
+  if (!metric) {
     return "none";
   }
   const greater = more >= 0 && more < than ? first : second;
   const lesser = greater === first ? second : first;
-  const metric = /\bconversions?\b/i.test(reading)
-    ? "conversions"
-    : /\bclicks?\b/i.test(reading)
-      ? "clicks"
-      : "spend";
-  return { greater, lesser, metric };
+  return { greater, lesser, metric, dimension };
 }
 
 function limitSentences(summary: EvidenceSummary): string[] | null {
