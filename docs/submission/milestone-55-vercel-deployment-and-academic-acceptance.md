@@ -1,5 +1,16 @@
 # Milestone 55: Vercel deployment and academic acceptance
 
+**Superseded snapshot.** The sections after Current status record the pre-deployment academic acceptance state. Do not treat those historical outstanding items as the current assignment state.
+
+## Current status
+
+- Production application: [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app)
+- Two-minute production recording: VERIFIED COMPLETE
+- Evaluator-accessible YouTube playback: VERIFIED COMPLETE, based on successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw)
+- GitHub issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2): VERIFIED COMPLETE and OPEN
+
+## Historical record
+
 **Deployment: NOT READY**
 
 **Real AI functionality on a hosted application: FAIL**

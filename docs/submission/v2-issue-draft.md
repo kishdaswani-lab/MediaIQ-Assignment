@@ -1,6 +1,6 @@
-# Draft GitHub issue: campaign comparison questions for Ask MIA
+# Approved draft filed as GitHub issue #2: campaign comparison questions for Ask MIA
 
-This file is a draft. It has not been created on GitHub.
+The approved draft was filed as GitHub issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2). The issue is OPEN.
 
 **Title:** Answer exact campaign comparison questions from saved evidence
 

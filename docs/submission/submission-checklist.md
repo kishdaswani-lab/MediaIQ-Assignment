@@ -47,9 +47,9 @@ Verified on 21 December 2026 against the repository, the public GitHub repositor
 | Item | Status | Evidence |
 | --- | --- | --- |
 | README | VERIFIED COMPLETE | Repository [README.md](../../README.md) describes the hosted product, production URL, and evaluator materials. |
-| Actual two-minute demo recording | OUTSTANDING | [two-minute-demo-script.md](two-minute-demo-script.md) is a recording script. No video file or recording link exists. |
+| Actual two-minute demo recording | VERIFIED COMPLETE | The demo is a two-minute, silent, captioned production walkthrough. The local video file is `recordings/mediaiq-two-minute-production-demo.mp4`. The YouTube URL is [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw). The accompanying WebVTT caption file exists locally at `recordings/mediaiq-two-minute-production-demo.vtt`. Both recording files remain untracked. |
 | One-page reflection | VERIFIED COMPLETE | [reflection.md](reflection.md) is the academic reflection for the hosted product. |
-| One GitHub issue for a v2 improvement | OUTSTANDING | [v2-issue-draft.md](v2-issue-draft.md) is a draft. The public repository currently has no GitHub issues. |
+| One GitHub issue for a v2 improvement | VERIFIED COMPLETE | Issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2) is open with the approved title `Answer exact campaign comparison questions from saved evidence`. |
 
 ## Pre-submission checks
 
@@ -57,14 +57,12 @@ Verified on 21 December 2026 against the repository, the public GitHub repositor
 | --- | --- | --- |
 | Live URL works in an incognito session | VERIFIED COMPLETE | A public fetch of [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app) returned the sign-in page without an existing session. |
 | GitHub repository is publicly accessible | VERIFIED COMPLETE | [https://github.com/kishdaswani-lab/MediaIQ-Assignment](https://github.com/kishdaswani-lab/MediaIQ-Assignment) is public. |
-| All required deliverables exist | PARTIALLY COMPLETE | PRD, validation, spec, architecture, application, CI, live URL, README, and reflection exist. The recording and filed v2 issue do not. |
+| All required deliverables exist | VERIFIED COMPLETE | PRD, validation, spec, architecture, application, CI, live URL, README, reflection, the two-minute demo recording, signed-out YouTube playback, and GitHub issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2) exist. |
 | No secrets are exposed | VERIFIED COMPLETE | CI secret scan is part of run 23. Evaluator docs do not include credentials or provider keys. |
-| Demo recording link works | OUTSTANDING | No recording link exists. |
-| Reflection is attached or linked | VERIFIED COMPLETE | [reflection.md](reflection.md) is linked from the README and this checklist. |
+| Evaluator-accessible demo playback | VERIFIED COMPLETE | Successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw). |
 
 ## Outstanding assignment requirements
 
-- Produce the actual two-minute demo recording and publish a working recording link.
-- File the v2 GitHub issue from the draft.
 - Primary user research and independent re-checking of legacy market citations remain incomplete.
 - External uptime monitoring beyond process liveness is not configured.
+- The local MP4 and WebVTT recording files remain untracked.

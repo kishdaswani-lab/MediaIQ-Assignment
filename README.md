@@ -94,11 +94,17 @@ No seed data is supplied. `npx supabase start` is the documented local startup c
 - [Evaluator runbook](docs/submission/mediaiq-evaluator-runbook.md)
 - [Evaluator sample CSV](docs/submission/evaluator-sample-campaign.csv)
 - [Two-minute demo script](docs/submission/two-minute-demo-script.md)
+- [Two-minute production demo](https://www.youtube.com/watch?v=KgwrjNBFGVw)
+- [v2 GitHub issue #2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2)
 - [Reflection](docs/submission/reflection.md)
 - [Submission checklist](docs/submission/submission-checklist.md)
 - [Limitations](docs/submission/limitations.md)
 
-The two-minute recording script exists. The video recording has not yet been produced.
+The two-minute production recording is VERIFIED COMPLETE. It is a silent, captioned production walkthrough. The local video file is `recordings/mediaiq-two-minute-production-demo.mp4`. The YouTube URL is [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw). The accompanying WebVTT caption file exists locally at `recordings/mediaiq-two-minute-production-demo.vtt`. Both recording files remain untracked, so they are not publicly accessible from this repository.
+
+Evaluator-accessible YouTube playback is VERIFIED COMPLETE. The verification method was successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw).
+
+The GitHub v2 issue is VERIFIED COMPLETE and OPEN: [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2), `Answer exact campaign comparison questions from saved evidence`.
 
 ## Known limitations and future scope
 
@@ -107,8 +113,7 @@ The two-minute recording script exists. The video recording has not yet been pro
 - Mixed-currency amounts are not combined.
 - Missing conversions or revenue are not treated as zero.
 - `GET /api/health` reports process liveness only. It does not check the database, authentication, or a model provider.
-- The two-minute video recording is outstanding.
-- The v2 GitHub issue is still a draft and has not been filed.
+- The local recording files `recordings/mediaiq-two-minute-production-demo.mp4` and `recordings/mediaiq-two-minute-production-demo.vtt` remain untracked.
 - Primary user interviews and independently re-checked market evidence are not part of this submission.
 
 Future academic-scope work can add a more complete evidence export or additional exact, evidence-grounded question forms. Recommendations, forecasting, live marketing connectors, billing, and the later platform modules remain outside this MVP.

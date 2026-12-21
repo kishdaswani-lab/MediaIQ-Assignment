@@ -1,5 +1,16 @@
 # Vercel deployment and academic readiness
 
+**Superseded snapshot.** The sections after Current status record an earlier pre-deployment readiness state. Do not treat those historical outstanding items as the current assignment state.
+
+## Current status
+
+- Production application: [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app)
+- Two-minute production recording: VERIFIED COMPLETE
+- Evaluator-accessible YouTube playback: VERIFIED COMPLETE, based on successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw)
+- GitHub issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2): VERIFIED COMPLETE and OPEN
+
+## Historical record
+
 **Live URL:** not created.
 
 **Deployment:** requires user action and explicit approval.

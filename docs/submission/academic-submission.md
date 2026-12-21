@@ -49,7 +49,11 @@ Production Ask MIA has answered `Which channel has more clicks?`. Search returne
 
 Commercial, Audience, Cross-Media, Intelligence, Reports, and Media Planner state that their data is not connected. Recommendations, forecasting, connectors, billing, and the later platform modules remain future direction.
 
-The two-minute script is [two-minute-demo-script.md](two-minute-demo-script.md). The video recording has not yet been produced. The v2 GitHub issue remains a draft in [v2-issue-draft.md](v2-issue-draft.md).
+The two-minute script is [two-minute-demo-script.md](two-minute-demo-script.md). The two-minute production recording is VERIFIED COMPLETE. It is a silent, captioned production walkthrough. The local video file is `recordings/mediaiq-two-minute-production-demo.mp4`. The YouTube URL is [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw). The accompanying WebVTT caption file exists locally at `recordings/mediaiq-two-minute-production-demo.vtt`. Both recording files remain untracked, so they are not publicly accessible from this repository.
+
+Evaluator-accessible YouTube playback is VERIFIED COMPLETE. The verification method was successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw).
+
+The GitHub v2 issue is VERIFIED COMPLETE and OPEN: [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2), `Answer exact campaign comparison questions from saved evidence`.
 
 ## How to read the package
 
