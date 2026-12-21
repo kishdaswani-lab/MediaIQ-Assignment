@@ -2,7 +2,7 @@
 
 This is the assignment-readiness checklist for the Campaign Evidence Explainer. Statuses are VERIFIED COMPLETE, PARTIALLY COMPLETE, OUTSTANDING, and NEEDS VERIFICATION. A row is not complete merely because a document describes it.
 
-Verified on 21 December 2026 against the repository, the public GitHub repository, production URL `https://mediaiq-assignment.vercel.app`, and CI run 23 for commit `20464c2`.
+Verified on 21 December 2026 against the repository, the public GitHub repository, production URL `https://mediaiq-assignment.vercel.app`, and [CI run 25](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50801616163) for commit `e0f4676e87813f274c6e5c61e9fc82c08bffadc9`.
 
 ## Phase 1: Validate and Define
 
@@ -29,14 +29,14 @@ Verified on 21 December 2026 against the repository, the public GitHub repositor
 | Application scaffold and usable UI | VERIFIED COMPLETE | Next.js application with signup, MFA, upload, Performance, evidence, and MIA screens. Production sign-in page loads at [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app). |
 | Core AI capability | VERIFIED COMPLETE | Production Ask MIA answered `Which channel has more clicks?` with Search 18,900 and Social 6,300. Production AI Summary completed and persisted. |
 | At least five meaningful commits | VERIFIED COMPLETE | `main` contains more than five commits, including `20464c2`. |
-| At least three unit tests | VERIFIED COMPLETE | `npm test` runs a multi-file unit suite under `src/`. CI run 23 executed that suite successfully. |
+| At least three unit tests | VERIFIED COMPLETE | `npm test` runs a multi-file unit suite under `src/`. [CI run 25](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50801616163) executed that suite successfully. |
 | Secrets review and input validation | VERIFIED COMPLETE | CI runs `scripts/reject-committed-secrets.mjs`. CSV upload uses whole-file validation. `.env.local` is untracked. |
 
 ## Phase 4: Deploy
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| GitHub Actions workflow | VERIFIED COMPLETE | [.github/workflows/ci.yml](../../.github/workflows/ci.yml). [CI run 23](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50648313549) for `20464c2` succeeded. |
+| GitHub Actions workflow | VERIFIED COMPLETE | [.github/workflows/ci.yml](../../.github/workflows/ci.yml). [CI run 25](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50801616163) for `e0f4676e87813f274c6e5c61e9fc82c08bffadc9` succeeded. |
 | Live hosting | VERIFIED COMPLETE | [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app) serves the production sign-in page. |
 | Environment configuration | VERIFIED COMPLETE | The hosted application uses the academic Supabase environment and serves authenticated production behavior. |
 | Live application testing | VERIFIED COMPLETE | Production Ask MIA and AI Summary succeeded and persisted. Evaluator walkthrough and sample CSV are published. |
@@ -58,7 +58,7 @@ Verified on 21 December 2026 against the repository, the public GitHub repositor
 | Live URL works in an incognito session | VERIFIED COMPLETE | A public fetch of [https://mediaiq-assignment.vercel.app](https://mediaiq-assignment.vercel.app) returned the sign-in page without an existing session. |
 | GitHub repository is publicly accessible | VERIFIED COMPLETE | [https://github.com/kishdaswani-lab/MediaIQ-Assignment](https://github.com/kishdaswani-lab/MediaIQ-Assignment) is public. |
 | All required deliverables exist | VERIFIED COMPLETE | PRD, validation, spec, architecture, application, CI, live URL, README, reflection, the two-minute demo recording, signed-out YouTube playback, and GitHub issue [#2](https://github.com/kishdaswani-lab/MediaIQ-Assignment/issues/2) exist. |
-| No secrets are exposed | VERIFIED COMPLETE | CI secret scan is part of run 23. Evaluator docs do not include credentials or provider keys. |
+| No secrets are exposed | VERIFIED COMPLETE | CI secret scan is part of [run 25](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50801616163). Evaluator docs do not include credentials or provider keys. |
 | Evaluator-accessible demo playback | VERIFIED COMPLETE | Successful signed-out incognito playback of [https://www.youtube.com/watch?v=KgwrjNBFGVw](https://www.youtube.com/watch?v=KgwrjNBFGVw). |
 
 ## Outstanding assignment requirements

@@ -60,7 +60,7 @@ Evidence belongs to the authenticated owner. Reads, questions, and deletes filte
 
 The workflow is [.github/workflows/ci.yml](.github/workflows/ci.yml). On pull requests and pushes to `main` it uses Node.js 24 and runs `npm ci`, a committed-secret scan, `npm test`, the role-transition security test, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, and `npm run build`. The build uses public placeholder Supabase values. CI does not deploy and does not call a model provider.
 
-The latest successful run for evaluator documentation commit `20464c2` is [CI run 23](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50648313549).
+The latest successful run is [CI run 25](https://github.com/kishdaswani-lab/MediaIQ-Assignment/actions/runs/50801616163) for commit `e0f4676e87813f274c6e5c61e9fc82c08bffadc9`.
 
 ## Installation and local development
 
